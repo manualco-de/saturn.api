@@ -1,11 +1,16 @@
+from collections.abc import Callable
+from typing import Any
+
 from app.checks.base import Check
 from app.checks.definitions import RuleDefinition
+from app.checks.rules.cookie import CookieRuleCheck
 from app.checks.rules.header import HeaderRuleCheck
 
-RULE_TYPES = {
+RULE_TYPES: dict[str, Callable[[str, Any], Check]] = {
+    "cookie": CookieRuleCheck,
     "header": HeaderRuleCheck,
 }
 
 
 def build_rule_check(key: str, definition: RuleDefinition) -> Check:
-    return RULE_TYPES[definition.type](key, definition)  # type: ignore[arg-type]
+    return RULE_TYPES[definition.type](key, definition)
