@@ -45,3 +45,19 @@ docker compose -f compose.dev.yml exec db createdb -U saturn saturn_test
 
 Migrations run once per test session, and each test runs inside a transaction that is rolled back.
 Each feature adds its models import to `app/models.py` so Alembic autogenerate sees them.
+
+## Docker image
+
+One image runs the API, the worker and migrations. Build it from the repo root:
+
+```
+docker build -t saturn-api .
+```
+
+| Process | Command |
+|---|---|
+| API (default) | `docker run saturn-api` |
+| Worker | `docker run saturn-api python worker.py` |
+| Migrations | `docker run saturn-api alembic upgrade head` |
+
+Pass configuration with environment variables (`--env-file .env`); the image contains no `.env` file.
