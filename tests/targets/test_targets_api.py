@@ -1,0 +1,174 @@
+import uuid
+from datetime import UTC, datetime
+
+import pytest
+from httpx import AsyncClient
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.auth.models import User
+from app.core.security import hash_password
+from app.targets.models import Target
+from tests.auth.test_login import access_cookie
+
+
+async def make_user(session: AsyncSession, email: str) -> User:
+    user = User(email=email, password_hash=hash_password("a-long-enough-password"))
+    session.add(user)
+    await session.commit()
+    return user
+
+
+@pytest.fixture
+async def owner(db_session: AsyncSession) -> User:
+    return await make_user(db_session, "owner@example.com")
+
+
+@pytest.fixture
+async def other(db_session: AsyncSession) -> User:
+    return await make_user(db_session, "other@example.com")
+
+
+async def add_target(client: AsyncClient, user: User, hostname: str = "example.com") -> dict:  # type: ignore[type-arg]
+    response = await client.post(
+        "/api/targets", json={"hostname": hostname}, headers=access_cookie(user)
+    )
+    assert response.status_code == 201
+    return response.json()  # type: ignore[no-any-return]
+
+
+async def test_create_returns_the_target_with_its_verification_record(
+    client: AsyncClient, owner: User
+) -> None:
+    response = await client.post(
+        "/api/targets", json={"hostname": "HTTPS://WWW.Example.com/x"}, headers=access_cookie(owner)
+    )
+
+    assert response.status_code == 201
+    body = response.json()
+    assert body["hostname"] == "www.example.com"
+    assert body["verified"] is False
+    assert body["verified_at"] is None
+    assert body["verification"]["record_type"] == "TXT"
+    assert body["verification"]["record_name"] == "_saturn-verify.www.example.com"
+    assert body["verification"]["record_value"].startswith("saturn-verify=")
+
+
+async def test_adding_the_same_hostname_twice_conflicts(client: AsyncClient, owner: User) -> None:
+    await add_target(client, owner)
+
+    response = await client.post(
+        "/api/targets", json={"hostname": "Example.com"}, headers=access_cookie(owner)
+    )
+
+    assert response.status_code == 409
+    assert response.json()["error"]["code"] == "target_exists"
+
+
+async def test_two_users_may_add_the_same_hostname(
+    client: AsyncClient, owner: User, other: User
+) -> None:
+    first = await add_target(client, owner)
+    second = await add_target(client, other)
+
+    assert first["id"] != second["id"]
+    assert first["verification"]["record_value"] != second["verification"]["record_value"]
+
+
+async def test_invalid_hostname_is_rejected_on_the_hostname_field(
+    client: AsyncClient, owner: User
+) -> None:
+    response = await client.post(
+        "/api/targets", json={"hostname": "localhost"}, headers=access_cookie(owner)
+    )
+
+    assert response.status_code == 422
+    error = response.json()["error"]
+    assert error["code"] == "invalid_hostname"
+    assert "hostname" in error["fields"]
+
+
+async def test_list_is_newest_first_and_only_shows_own_targets(
+    client: AsyncClient, db_session: AsyncSession, owner: User, other: User
+) -> None:
+    # Inserted directly: the test transaction gives every row the same now().
+    for user, hostname, day in [
+        (owner, "first.example.com", 1),
+        (owner, "second.example.com", 2),
+        (other, "other.example.com", 3),
+    ]:
+        db_session.add(
+            Target(
+                user_id=user.id,
+                hostname=hostname,
+                verification_token="token",
+                created_at=datetime(2026, 12, day, tzinfo=UTC),
+            )
+        )
+    await db_session.commit()
+
+    response = await client.get("/api/targets", headers=access_cookie(owner))
+
+    assert [item["hostname"] for item in response.json()] == [
+        "second.example.com",
+        "first.example.com",
+    ]
+
+
+async def test_get_returns_the_target(client: AsyncClient, owner: User) -> None:
+    created = await add_target(client, owner)
+
+    response = await client.get(f"/api/targets/{created['id']}", headers=access_cookie(owner))
+
+    assert response.status_code == 200
+    assert response.json() == created
+
+
+async def test_delete_removes_the_target(client: AsyncClient, owner: User) -> None:
+    created = await add_target(client, owner)
+
+    deleted = await client.delete(f"/api/targets/{created['id']}", headers=access_cookie(owner))
+    fetched = await client.get(f"/api/targets/{created['id']}", headers=access_cookie(owner))
+
+    assert deleted.status_code == 204
+    assert fetched.status_code == 404
+
+
+@pytest.mark.parametrize("method", ["get", "delete"])
+async def test_another_users_target_is_not_found(
+    client: AsyncClient, owner: User, other: User, method: str
+) -> None:
+    created = await add_target(client, owner)
+
+    response = await client.request(
+        method, f"/api/targets/{created['id']}", headers=access_cookie(other)
+    )
+
+    assert response.status_code == 404
+    assert response.json()["error"]["code"] == "target_not_found"
+    still_there = await client.get(f"/api/targets/{created['id']}", headers=access_cookie(owner))
+    assert still_there.status_code == 200
+
+
+async def test_unknown_target_is_not_found(client: AsyncClient, owner: User) -> None:
+    response = await client.get(f"/api/targets/{uuid.uuid4()}", headers=access_cookie(owner))
+
+    assert response.status_code == 404
+    assert response.json()["error"]["code"] == "target_not_found"
+
+
+@pytest.mark.parametrize(
+    ("method", "path"),
+    [
+        ("get", "/api/targets"),
+        ("post", "/api/targets"),
+        ("get", f"/api/targets/{uuid.uuid4()}"),
+        ("delete", f"/api/targets/{uuid.uuid4()}"),
+    ],
+)
+async def test_every_route_requires_a_session(client: AsyncClient, method: str, path: str) -> None:
+    body = {"hostname": "example.com"} if method == "post" else None
+
+    response = await client.request(method, path, json=body)
+
+    assert response.status_code == 401
+    assert response.json()["error"]["code"] == "not_authenticated"
