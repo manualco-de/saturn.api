@@ -18,6 +18,13 @@ class Settings(BaseSettings):
     refresh_token_days: int = 30
     email_token_hours: int = 24
     cookie_secure: bool = True
+    email_backend: Literal["console", "smtp"] = "console"
+    smtp_host: str = "localhost"
+    smtp_port: int = 587
+    smtp_username: str = ""
+    smtp_password: str = ""
+    smtp_from: str = "Saturn <no-reply@localhost>"
+    smtp_starttls: bool = True
 
     @model_validator(mode="after")
     def require_secret_key_outside_tests(self) -> Self:
