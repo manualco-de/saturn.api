@@ -9,6 +9,7 @@ from app.checks.definitions import CheckDocument
 from app.checks.evidence import mask_secret
 from app.checks.rules.engine import build_rule_check
 from app.checks.service import parse_checklist
+from tests.fakes.dns import FakeDnsResolver
 from tests.fakes.scan import make_context
 
 CHECKLIST_DIRECTORY = Path(__file__).parents[2] / "checklist"
@@ -34,6 +35,7 @@ EXPECTED_KEYS = {
         "openai-key-exposed",
     },
     "components": {"script-without-sri"},
+    "dns": {"missing-dmarc", "missing-spf", "missing-caa"},
 }
 HEADER_FILES = ("headers", "tls", "exposure", "cookies")
 
@@ -139,3 +141,31 @@ async def test_script_without_sri(fixture: str, fires: bool) -> None:
     evidence = await check_for("script-without-sri").run(make_context(page(fixture)))
 
     assert bool(evidence) is fires
+
+
+CONFIGURED_DOMAIN_ANSWERS = {
+    ("_dmarc.example.com", "TXT"): ["v=DMARC1; p=reject"],
+    ("example.com", "TXT"): ["v=spf1 include:_spf.example.net -all"],
+    ("example.com", "CAA"): ['0 issue "letsencrypt.org"'],
+}
+
+
+@pytest.mark.parametrize("key", sorted(EXPECTED_KEYS["dns"]))
+async def test_dns_check_passes_the_fully_configured_domain(key: str) -> None:
+    context = make_context(dns_answers=CONFIGURED_DOMAIN_ANSWERS)
+
+    assert await check_for(key).run(context) == []
+
+
+@pytest.mark.parametrize("key", sorted(EXPECTED_KEYS["dns"]))
+async def test_dns_check_fires_for_the_empty_domain(key: str) -> None:
+    assert await check_for(key).run(make_context())
+
+
+async def test_dmarc_check_queries_the_registrable_domain_of_the_hostname() -> None:
+    context = make_context(hostname="www.example.com")
+
+    await check_for("missing-dmarc").run(context)
+
+    assert isinstance(context.resolver, FakeDnsResolver)
+    assert context.resolver.calls == [("_dmarc.example.com", "TXT")]
