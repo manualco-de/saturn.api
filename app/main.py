@@ -1,0 +1,21 @@
+from fastapi import APIRouter, FastAPI
+
+from app.core import health
+from app.core.config import get_settings
+from app.core.errors import register_error_handlers
+
+
+def create_app() -> FastAPI:
+    is_production = get_settings().environment == "production"
+    app = FastAPI(
+        title="Saturn API",
+        openapi_url=None if is_production else "/api/openapi.json",
+        docs_url=None if is_production else "/api/docs",
+        redoc_url=None,
+    )
+    register_error_handlers(app)
+
+    api_router = APIRouter(prefix="/api")
+    api_router.include_router(health.router)
+    app.include_router(api_router)
+    return app
