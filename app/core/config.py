@@ -27,6 +27,8 @@ class Settings(BaseSettings):
     smtp_starttls: bool = True
     job_max_attempts: int = 3
     scan_total_seconds: int = 300
+    check_timeout_seconds: float = 15
+    scan_check_concurrency: int = 5
     dns_timeout_seconds: float = 5
     http_max_bytes: int = 2 * 1024 * 1024
     http_timeout_seconds: float = 10
