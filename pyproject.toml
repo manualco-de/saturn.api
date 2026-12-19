@@ -19,6 +19,7 @@ dependencies = [
     "email-validator",
     "idna",
     "dnspython",
+    "tldextract",
 ]
 
 [project.optional-dependencies]
