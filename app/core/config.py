@@ -28,6 +28,9 @@ class Settings(BaseSettings):
     job_max_attempts: int = 3
     scan_total_seconds: int = 300
     dns_timeout_seconds: float = 5
+    http_max_bytes: int = 2 * 1024 * 1024
+    http_timeout_seconds: float = 10
+    http_max_redirects: int = 5
     free_scans_per_month: int | None = None
 
     @model_validator(mode="after")
