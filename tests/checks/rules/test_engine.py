@@ -13,4 +13,4 @@ def test_build_rule_check_uses_the_class_registered_for_the_type() -> None:
 
 
 def test_every_rule_type_has_a_class() -> None:
-    assert set(RULE_TYPES) == {"header", "cookie", "body"}
+    assert set(RULE_TYPES) == {"header", "cookie", "body", "dns"}
