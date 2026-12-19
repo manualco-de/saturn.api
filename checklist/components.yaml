@@ -1,0 +1,16 @@
+- key: script-without-sri
+  title: External script has no integrity check
+  category: components
+  tier: passive
+  severity: low
+  explanation: Your page loads a script from another site without an integrity check. If that
+    site is compromised, the changed script runs on your pages.
+  fix_prompt: My site at {url} loads a script from another host without an integrity attribute.
+    Add an integrity hash and crossorigin attribute to each external script tag in my {stack}
+    app, or host the script myself.
+  definition:
+    type: body
+    scope: page
+    expect: absent
+    pattern: (?i)<script\b(?![^>]*\bintegrity\b)[^>]*?\ssrc=["']?(https?:)?//(?!{hostname}([/:?#"'\s>]|$))[^"'\s>]+
+    mask: false
