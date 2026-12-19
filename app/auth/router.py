@@ -1,11 +1,21 @@
+import uuid
 from typing import Annotated
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, Response
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.auth import service
-from app.auth.schemas import RegisterRequest, StatusResponse, VerifyEmailRequest
+from app.auth.cookies import clear_auth_cookies, set_auth_cookies
+from app.auth.models import User
+from app.auth.schemas import (
+    LoginRequest,
+    RegisterRequest,
+    StatusResponse,
+    UserResponse,
+    VerifyEmailRequest,
+)
 from app.core.database import get_session
+from app.core.deps import current_user, optional_session_id
 from app.core.email import EmailSender, get_email_sender
 
 router = APIRouter(prefix="/auth", tags=["auth"])
@@ -24,3 +34,27 @@ async def register(body: RegisterRequest, session: Session, sender: Sender) -> S
 async def verify_email(body: VerifyEmailRequest, session: Session) -> StatusResponse:
     await service.verify_email(session, body.token)
     return StatusResponse(status="verified")
+
+
+@router.post("/login")
+async def login(body: LoginRequest, response: Response, session: Session) -> UserResponse:
+    user = await service.authenticate(session, body.email, body.password)
+    access_token, refresh_token = await service.login(session, user)
+    set_auth_cookies(response, access_token, refresh_token)
+    return UserResponse.model_validate(user)
+
+
+@router.post("/logout", status_code=204)
+async def logout(
+    session: Session, session_id: Annotated[uuid.UUID | None, Depends(optional_session_id)]
+) -> Response:
+    if session_id is not None:
+        await service.logout(session, session_id)
+    response = Response(status_code=204)
+    clear_auth_cookies(response)
+    return response
+
+
+@router.get("/me")
+async def me(user: Annotated[User, Depends(current_user)]) -> UserResponse:
+    return UserResponse.model_validate(user)
