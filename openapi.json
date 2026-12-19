@@ -739,10 +739,302 @@
           }
         }
       }
+    },
+    "/api/admin/checks": {
+      "get": {
+        "tags": [
+          "admin"
+        ],
+        "summary": "List Checks",
+        "operationId": "list_checks_api_admin_checks_get",
+        "parameters": [
+          {
+            "name": "saturn_access",
+            "in": "cookie",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Saturn Access"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/CheckItem"
+                  },
+                  "title": "Response List Checks Api Admin Checks Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/admin/checks/{key}": {
+      "patch": {
+        "tags": [
+          "admin"
+        ],
+        "summary": "Update Check",
+        "operationId": "update_check_api_admin_checks__key__patch",
+        "parameters": [
+          {
+            "name": "key",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Key"
+            }
+          },
+          {
+            "name": "saturn_access",
+            "in": "cookie",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Saturn Access"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CheckUpdate"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CheckItem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
     "schemas": {
+      "Category": {
+        "type": "string",
+        "enum": [
+          "tls",
+          "headers",
+          "cookies",
+          "exposure",
+          "secrets",
+          "dns",
+          "components"
+        ],
+        "title": "Category"
+      },
+      "CheckItem": {
+        "properties": {
+          "key": {
+            "type": "string",
+            "title": "Key"
+          },
+          "title": {
+            "type": "string",
+            "title": "Title"
+          },
+          "category": {
+            "$ref": "#/components/schemas/Category"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/CheckKind"
+          },
+          "tier": {
+            "$ref": "#/components/schemas/Tier"
+          },
+          "severity": {
+            "$ref": "#/components/schemas/Severity"
+          },
+          "status": {
+            "$ref": "#/components/schemas/CheckStatus"
+          },
+          "explanation": {
+            "type": "string",
+            "title": "Explanation"
+          },
+          "fix_prompt": {
+            "type": "string",
+            "title": "Fix Prompt"
+          },
+          "definition": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Definition"
+          },
+          "version": {
+            "type": "integer",
+            "title": "Version"
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Updated At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "key",
+          "title",
+          "category",
+          "kind",
+          "tier",
+          "severity",
+          "status",
+          "explanation",
+          "fix_prompt",
+          "definition",
+          "version",
+          "updated_at"
+        ],
+        "title": "CheckItem"
+      },
+      "CheckKind": {
+        "type": "string",
+        "enum": [
+          "rule",
+          "code"
+        ],
+        "title": "CheckKind"
+      },
+      "CheckStatus": {
+        "type": "string",
+        "enum": [
+          "draft",
+          "enabled",
+          "disabled"
+        ],
+        "title": "CheckStatus"
+      },
+      "CheckUpdate": {
+        "properties": {
+          "status": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "enabled",
+                  "disabled"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Status"
+          },
+          "severity": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Severity"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "title": {
+            "anyOf": [
+              {
+                "type": "string",
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Title"
+          },
+          "explanation": {
+            "anyOf": [
+              {
+                "type": "string",
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Explanation"
+          },
+          "fix_prompt": {
+            "anyOf": [
+              {
+                "type": "string",
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Fix Prompt"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "CheckUpdate",
+        "description": "A non-empty subset of the fields an admin may change. `draft` cannot be set."
+      },
       "CreateTargetRequest": {
         "properties": {
           "hostname": {
@@ -1017,6 +1309,17 @@
           "finished_at"
         ],
         "title": "ScanSummary"
+      },
+      "Severity": {
+        "type": "string",
+        "enum": [
+          "critical",
+          "high",
+          "medium",
+          "low",
+          "info"
+        ],
+        "title": "Severity"
       },
       "StatusResponse": {
         "properties": {

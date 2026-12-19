@@ -10,6 +10,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.checks.definitions import CheckDocument
 from app.checks.enums import CheckKind, CheckStatus
 from app.checks.models import Check
+from app.core.errors import AppError
 
 _DOCUMENT_FIELDS = (
     "title",
@@ -126,3 +127,23 @@ async def export_checklist(session: AsyncSession) -> dict[str, str]:
 async def _checks_by_key(session: AsyncSession, keys: list[str]) -> dict[str, Check]:
     rows = await session.scalars(select(Check).where(Check.key.in_(keys)))
     return {row.key: row for row in rows}
+
+
+async def list_checks(session: AsyncSession) -> list[Check]:
+    rows = await session.scalars(select(Check).order_by(Check.category, Check.key))
+    return list(rows)
+
+
+async def update_check(session: AsyncSession, key: str, changes: dict[str, Any]) -> Check:
+    """Apply admin edits. `version` and `updated_at` move only when a value really changes."""
+    check = await session.scalar(select(Check).where(Check.key == key))
+    if check is None:
+        raise AppError(404, "check_not_found", "Check not found.")
+    changed = {name: value for name, value in changes.items() if getattr(check, name) != value}
+    if changed:
+        for name, value in changed.items():
+            setattr(check, name, value)
+        check.version += 1
+        await session.commit()
+        await session.refresh(check)
+    return check

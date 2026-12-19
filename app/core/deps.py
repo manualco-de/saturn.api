@@ -41,6 +41,12 @@ async def current_verified_user(user: Annotated[User, Depends(current_user)]) ->
     return user
 
 
+async def require_admin(user: Annotated[User, Depends(current_user)]) -> User:
+    if not user.is_admin:
+        raise AppError(403, "admin_required", "Only an admin can do this.")
+    return user
+
+
 def optional_session_id(access_token: AccessCookie = None) -> uuid.UUID | None:
     """The login session of the request, or None when there is no valid session."""
     if access_token is None:

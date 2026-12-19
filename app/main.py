@@ -1,6 +1,7 @@
 from fastapi import APIRouter, FastAPI
 
 from app.auth import router as auth_router
+from app.checks import router as checks_router
 from app.core import health
 from app.core.config import get_settings
 from app.core.csrf import CsrfMiddleware
@@ -25,5 +26,6 @@ def create_app() -> FastAPI:
     api_router.include_router(auth_router.router)
     api_router.include_router(targets_router.router)
     api_router.include_router(scans_router.router)
+    api_router.include_router(checks_router.router)
     app.include_router(api_router)
     return app
