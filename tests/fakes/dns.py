@@ -13,8 +13,10 @@ class FakeDnsResolver:
     ) -> None:
         self._answers = answers or {}
         self._failing = failing or set()
+        self.calls: list[tuple[str, str]] = []
 
     async def records(self, name: str, record_type: str) -> list[str]:
+        self.calls.append((name, record_type))
         if (name, record_type) in self._failing:
             raise DnsLookupError(f"DNS lookup of {name} {record_type} failed")
         return self._answers.get((name, record_type), [])

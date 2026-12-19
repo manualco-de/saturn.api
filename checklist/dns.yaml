@@ -1,0 +1,48 @@
+- key: missing-caa
+  title: No CAA record limits who can issue certificates
+  category: dns
+  tier: passive
+  severity: low
+  explanation: Your domain has no CAA record, so any certificate authority may issue
+    a certificate for it. A CAA record limits issuing to the authorities you choose.
+  fix_prompt: The domain of {hostname} has no CAA DNS record. Add a CAA record that
+    names only the certificate authority I use, in the DNS settings for my {stack}
+    deployment.
+  definition:
+    type: dns
+    name: '{domain}'
+    record_type: CAA
+    expect: present
+- key: missing-dmarc
+  title: No DMARC policy for your email domain
+  category: dns
+  tier: passive
+  severity: medium
+  explanation: Your domain has no DMARC policy, so receiving mail servers cannot tell
+    which forged emails to reject. Attackers can send mail that appears to come from
+    your domain.
+  fix_prompt: The domain of {hostname} has no DMARC record. Add a TXT record at _dmarc
+    on my domain that starts with v=DMARC1, begin with p=none and a reporting address,
+    then tighten the policy once reports look clean.
+  definition:
+    type: dns
+    name: _dmarc.{domain}
+    record_type: TXT
+    expect: matches
+    pattern: ^v=DMARC1
+- key: missing-spf
+  title: No SPF record for your email domain
+  category: dns
+  tier: passive
+  severity: medium
+  explanation: Your domain has no SPF record, so receiving mail servers cannot check
+    which servers may send email for you. Forged mail is more likely to be delivered.
+  fix_prompt: The domain of {hostname} has no SPF record. Add a TXT record on my domain
+    that starts with v=spf1 and lists only the services that send email for me, ending
+    in -all or ~all.
+  definition:
+    type: dns
+    name: '{domain}'
+    record_type: TXT
+    expect: matches
+    pattern: ^v=spf1
