@@ -31,6 +31,7 @@ class Settings(BaseSettings):
     http_max_bytes: int = 2 * 1024 * 1024
     http_timeout_seconds: float = 10
     http_max_redirects: int = 5
+    regex_timeout_seconds: float = 1
     free_scans_per_month: int | None = None
 
     @model_validator(mode="after")
