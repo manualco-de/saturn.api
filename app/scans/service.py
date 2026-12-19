@@ -1,16 +1,20 @@
+from collections import Counter
+from dataclasses import asdict
 from datetime import UTC, datetime
 
 from sqlalchemy import Select, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.auth.models import User
-from app.checks.enums import Tier
+from app.checks.enums import Category, Severity, Tier
 from app.core.config import get_settings
 from app.core.errors import AppError
+from app.reporting.prompts import combined_fix_prompt
+from app.reporting.summary import CATEGORY_LABELS, build_summary
 from app.scans import queue
-from app.scans.enums import ScanStatus
-from app.scans.models import Scan
-from app.scans.schemas import ScanDetail, ScanSummary
+from app.scans.enums import Grade, ScanStatus
+from app.scans.models import Finding, Scan
+from app.scans.schemas import CategoryScore, FindingOut, Report, ScanDetail, ScanSummary, SummaryOut
 from app.targets.models import Target
 
 ACTIVE_STATUSES = (ScanStatus.QUEUED, ScanStatus.RUNNING)
@@ -60,8 +64,50 @@ def to_summary(scan: Scan) -> ScanSummary:
     return ScanSummary.model_validate(scan, from_attributes=True)
 
 
+async def _findings(session: AsyncSession, scan: Scan) -> list[FindingOut]:
+    rows = await session.scalars(select(Finding).where(Finding.scan_id == scan.id))
+    findings = [FindingOut.model_validate(row, from_attributes=True) for row in rows]
+    return sorted(findings, key=lambda f: (list(Severity).index(f.severity), f.title))
+
+
+def _category_scores(scan: Scan) -> dict[Category, int]:
+    stored = scan.category_scores or {}
+    return {category: stored[category] for category in Category if category in stored}
+
+
+def _build_report(scan: Scan, hostname: str, findings: list[FindingOut]) -> Report:
+    assert scan.score is not None and scan.grade is not None  # set whenever a scan completes
+    category_scores = _category_scores(scan)
+    summary = build_summary(
+        score=scan.score,
+        grade=scan.grade,
+        category_scores=category_scores,
+        checks_total=scan.checks_total,
+        checks_passed=scan.checks_passed,
+        findings=findings,
+    )
+    counts = Counter(f.severity for f in findings)
+    return Report(
+        score=scan.score,
+        grade=Grade(scan.grade),
+        checks_total=scan.checks_total,
+        checks_passed=scan.checks_passed,
+        severity_counts={severity: counts[severity] for severity in Severity},
+        category_scores=[
+            CategoryScore(category=category, label=CATEGORY_LABELS[category], score=value)
+            for category, value in category_scores.items()
+        ],
+        summary=SummaryOut(**asdict(summary)),
+        findings=findings,
+        combined_fix_prompt=combined_fix_prompt(hostname, findings),
+    )
+
+
 async def get_scan_detail(session: AsyncSession, scan: Scan) -> ScanDetail:
     target = await session.get_one(Target, scan.target_id)
+    report = None
+    if scan.status == ScanStatus.COMPLETED:
+        report = _build_report(scan, target.hostname, await _findings(session, scan))
     return ScanDetail(
-        **to_summary(scan).model_dump(), hostname=target.hostname, error=scan.error, report=None
+        **to_summary(scan).model_dump(), hostname=target.hostname, error=scan.error, report=report
     )
