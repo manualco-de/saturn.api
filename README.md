@@ -23,5 +23,25 @@ make install
 | `make check` | lint, types and test |
 | `make run` | Run the API with reload |
 | `make openapi` | Write `openapi.json` |
+| `make db-up` | Start PostgreSQL 17 (`compose.dev.yml`) |
+| `make migrate` | Apply migrations (`alembic upgrade head`) |
+| `make revision m="message"` | Autogenerate a migration |
 
 `openapi.json` is committed; a test fails when it is out of date.
+
+## Database
+
+```
+make db-up
+make migrate
+```
+
+`compose.dev.yml` starts PostgreSQL 17 with the `saturn` database. Tests use a separate `saturn_test` database
+(`TEST_DATABASE_URL`, default `postgresql+asyncpg://saturn:saturn@localhost:5432/saturn_test`); create it once:
+
+```
+docker compose -f compose.dev.yml exec db createdb -U saturn saturn_test
+```
+
+Migrations run once per test session, and each test runs inside a transaction that is rolled back.
+Each feature adds its models import to `app/models.py` so Alembic autogenerate sees them.
