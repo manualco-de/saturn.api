@@ -1,7 +1,14 @@
 from datetime import datetime
 from typing import Annotated, Any, Literal, Self
 
-from pydantic import BaseModel, ConfigDict, StringConstraints, field_validator, model_validator
+from pydantic import (
+    BaseModel,
+    ConfigDict,
+    Field,
+    StringConstraints,
+    field_validator,
+    model_validator,
+)
 
 from app.checks.definitions import validate_fix_prompt
 from app.checks.enums import Category, CheckKind, CheckStatus, Severity, Tier
@@ -50,3 +57,18 @@ class CheckUpdate(BaseModel):
 
     def changes(self) -> dict[str, Any]:
         return self.model_dump(exclude_none=True)
+
+
+MAX_IMPORT_BYTES = 1_000_000
+
+
+class ChecklistImport(BaseModel):
+    yaml: str = Field(max_length=MAX_IMPORT_BYTES)
+
+
+class ChecklistImportResult(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    created: list[str]
+    updated: list[str]
+    unchanged: list[str]

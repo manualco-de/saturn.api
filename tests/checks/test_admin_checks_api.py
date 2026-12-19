@@ -1,7 +1,9 @@
 from datetime import UTC, datetime
 
 import pytest
+import yaml
 from httpx import AsyncClient
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.auth.models import User
@@ -195,3 +197,73 @@ async def test_an_invalid_patch_returns_422(
 
     assert response.status_code == 422
     assert response.json()["error"]["code"] == "validation_error"
+
+
+IMPORT_URL = f"{URL}/import"
+
+
+def checklist_entry(key: str, **overrides: object) -> dict[str, object]:
+    return {
+        "key": key,
+        "title": f"Title of {key}",
+        "category": "headers",
+        "tier": "passive",
+        "severity": "low",
+        "explanation": "Explanation.",
+        "fix_prompt": "Fix {url}.",
+        "definition": {"type": "header", "name": "X-Test", "expect": "present"},
+    } | overrides
+
+
+def import_body(*entries: dict[str, object]) -> dict[str, str]:
+    return {"yaml": yaml.safe_dump(list(entries), sort_keys=False)}
+
+
+async def test_importing_a_valid_file_reports_each_key_and_creates_drafts(
+    client: AsyncClient, admin: User, db_session: AsyncSession
+) -> None:
+    await add_check(db_session, "old-check")
+    body = import_body(checklist_entry("new-check"), checklist_entry("old-check", title="Renamed"))
+
+    response = await client.post(IMPORT_URL, headers=access_cookie(admin), json=body)
+
+    assert response.status_code == 200
+    assert response.json() == {"created": ["new-check"], "updated": ["old-check"], "unchanged": []}
+    created = (await db_session.scalars(select(Check).where(Check.key == "new-check"))).one()
+    assert created.status == CheckStatus.DRAFT
+
+
+async def test_an_invalid_entry_returns_422_and_saves_nothing(
+    client: AsyncClient, admin: User, db_session: AsyncSession
+) -> None:
+    body = import_body(checklist_entry("good-check"), checklist_entry("bad-check", severity="huge"))
+
+    response = await client.post(IMPORT_URL, headers=access_cookie(admin), json=body)
+
+    assert response.status_code == 422
+    error = response.json()["error"]
+    assert error["code"] == "invalid_checklist"
+    assert any(name.startswith("bad-check.") for name in error["fields"])
+    assert (await db_session.scalars(select(Check))).all() == []
+
+
+async def test_a_body_over_one_megabyte_returns_422(client: AsyncClient, admin: User) -> None:
+    response = await client.post(
+        IMPORT_URL, headers=access_cookie(admin), json={"yaml": "#" * 1_000_001}
+    )
+
+    assert response.status_code == 422
+
+
+async def test_import_requires_a_session(client: AsyncClient) -> None:
+    response = await client.post(IMPORT_URL, json={"yaml": "[]"})
+
+    assert response.status_code == 401
+    assert response.json()["error"]["code"] == "not_authenticated"
+
+
+async def test_import_is_forbidden_for_a_non_admin(client: AsyncClient, member: User) -> None:
+    response = await client.post(IMPORT_URL, headers=access_cookie(member), json={"yaml": "[]"})
+
+    assert response.status_code == 403
+    assert response.json()["error"]["code"] == "admin_required"
