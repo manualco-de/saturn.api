@@ -19,6 +19,7 @@ async def test_docs_are_served_outside_production(client: AsyncClient) -> None:
 @pytest.mark.parametrize("path", ["/api/openapi.json", "/api/docs"])
 async def test_docs_are_hidden_in_production(monkeypatch: pytest.MonkeyPatch, path: str) -> None:
     monkeypatch.setenv("ENVIRONMENT", "production")
+    monkeypatch.setenv("SECRET_KEY", "a-production-secret")
     get_settings.cache_clear()
     transport = ASGITransport(app=create_app())
 

@@ -11,6 +11,8 @@ dependencies = [
     "sqlalchemy[asyncio]>=2",
     "asyncpg",
     "alembic",
+    "argon2-cffi",
+    "pyjwt",
 ]
 
 [project.optional-dependencies]
