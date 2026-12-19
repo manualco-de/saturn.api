@@ -1,11 +1,11 @@
 import uuid
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, Response
+from fastapi import APIRouter, Cookie, Depends, Response
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.auth import service
-from app.auth.cookies import clear_auth_cookies, set_auth_cookies
+from app.auth.cookies import REFRESH_COOKIE, clear_auth_cookies, set_auth_cookies
 from app.auth.models import User
 from app.auth.schemas import (
     LoginRequest,
@@ -42,6 +42,16 @@ async def login(body: LoginRequest, response: Response, session: Session) -> Use
     access_token, refresh_token = await service.login(session, user)
     set_auth_cookies(response, access_token, refresh_token)
     return UserResponse.model_validate(user)
+
+
+@router.post("/refresh", status_code=204)
+async def refresh(
+    session: Session, refresh_token: Annotated[str | None, Cookie(alias=REFRESH_COOKIE)] = None
+) -> Response:
+    access_token, new_refresh_token = await service.refresh(session, refresh_token or "")
+    response = Response(status_code=204)
+    set_auth_cookies(response, access_token, new_refresh_token)
+    return response
 
 
 @router.post("/logout", status_code=204)

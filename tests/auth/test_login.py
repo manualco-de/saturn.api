@@ -13,7 +13,7 @@ from app.auth.cookies import ACCESS_COOKIE, REFRESH_COOKIE
 from app.auth.models import RefreshToken, User
 from app.core.config import get_settings
 from app.core.deps import current_verified_user
-from app.core.security import create_access_token, hash_password
+from app.core.security import create_access_token, decode_access_token, hash_password, hash_token
 
 PASSWORD = "a-long-enough-password"
 
@@ -185,3 +185,104 @@ async def test_current_verified_user_requires_a_verified_email(
     assert blocked.status_code == 403
     assert blocked.json()["error"]["code"] == "email_not_verified"
     assert allowed.status_code == 200
+
+
+async def add_refresh_token(
+    db_session: AsyncSession,
+    user: User,
+    raw_token: str,
+    family_id: uuid.UUID,
+    expires_in: timedelta = timedelta(days=1),
+    revoked: bool = False,
+) -> None:
+    now = datetime.now(UTC)
+    db_session.add(
+        RefreshToken(
+            user_id=user.id,
+            family_id=family_id,
+            token_hash=hash_token(raw_token),
+            expires_at=now + expires_in,
+            revoked_at=now if revoked else None,
+        )
+    )
+    await db_session.commit()
+
+
+def refresh_cookie(raw_token: str) -> dict[str, str]:
+    return {"Cookie": f"{REFRESH_COOKIE}={raw_token}"}
+
+
+async def test_refresh_rotates_the_token_within_its_family(
+    client: AsyncClient, db_session: AsyncSession
+) -> None:
+    user = await make_user(db_session)
+    family_id = uuid.uuid4()
+    await add_refresh_token(db_session, user, "old-token", family_id)
+
+    response = await client.post("/api/auth/refresh", headers=refresh_cookie("old-token"))
+
+    assert response.status_code == 204
+    cookies = {h.split("=", 1)[0] for h in response.headers.get_list("set-cookie")}
+    assert cookies == {ACCESS_COOKIE, REFRESH_COOKIE}
+    tokens = (await db_session.scalars(select(RefreshToken))).all()
+    assert len(tokens) == 2
+    assert {t.family_id for t in tokens} == {family_id}
+    old = next(t for t in tokens if t.token_hash == hash_token("old-token"))
+    new = next(t for t in tokens if t is not old)
+    assert old.revoked_at is not None
+    assert new.revoked_at is None
+    access = next(
+        h for h in response.headers.get_list("set-cookie") if h.startswith(f"{ACCESS_COOKIE}=")
+    )
+    claims = decode_access_token(access.split("=", 1)[1].split(";", 1)[0])
+    assert claims.session_id == family_id
+    assert claims.user_id == user.id
+
+
+async def test_reusing_a_rotated_token_revokes_the_whole_family(
+    client: AsyncClient, db_session: AsyncSession
+) -> None:
+    user = await make_user(db_session)
+    other_family = uuid.uuid4()
+    await add_refresh_token(db_session, user, "old-token", uuid.uuid4())
+    await add_refresh_token(db_session, user, "other-token", other_family)
+    await client.post("/api/auth/refresh", headers=refresh_cookie("old-token"))
+
+    replay = await client.post("/api/auth/refresh", headers=refresh_cookie("old-token"))
+
+    assert replay.status_code == 401
+    assert replay.json()["error"]["code"] == "invalid_refresh_token"
+    db_session.expire_all()
+    for token in (await db_session.scalars(select(RefreshToken))).all():
+        assert (token.revoked_at is not None) == (token.family_id != other_family)
+
+
+@pytest.mark.parametrize(
+    "cookies",
+    [{}, refresh_cookie("unknown-token"), refresh_cookie("expired-token")],
+    ids=["missing", "unknown", "expired"],
+)
+async def test_refresh_rejects_a_missing_unknown_or_expired_token(
+    client: AsyncClient, db_session: AsyncSession, cookies: dict[str, str]
+) -> None:
+    user = await make_user(db_session)
+    await add_refresh_token(
+        db_session, user, "expired-token", uuid.uuid4(), expires_in=timedelta(seconds=-1)
+    )
+
+    response = await client.post("/api/auth/refresh", headers=cookies)
+
+    assert response.status_code == 401
+    assert response.json()["error"]["code"] == "invalid_refresh_token"
+
+
+async def test_refresh_fails_after_logout(client: AsyncClient, db_session: AsyncSession) -> None:
+    user = await make_user(db_session)
+    session_id = uuid.uuid4()
+    await add_refresh_token(db_session, user, "session-token", session_id)
+
+    await client.post("/api/auth/logout", headers=access_cookie(user, session_id))
+    response = await client.post("/api/auth/refresh", headers=refresh_cookie("session-token"))
+
+    assert response.status_code == 401
+    assert response.json()["error"]["code"] == "invalid_refresh_token"
