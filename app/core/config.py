@@ -27,6 +27,7 @@ class Settings(BaseSettings):
     smtp_starttls: bool = True
     job_max_attempts: int = 3
     scan_total_seconds: int = 300
+    dns_timeout_seconds: float = 5
     free_scans_per_month: int | None = None
 
     @model_validator(mode="after")
