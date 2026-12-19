@@ -1,4 +1,4 @@
-.PHONY: install format lint types test check run openapi db-up migrate revision
+.PHONY: install format lint types test check run openapi db-up migrate revision checklist-import checklist-export
 
 install:
 	pip install -e ".[dev]"
@@ -33,3 +33,9 @@ migrate:
 
 revision:
 	alembic revision --autogenerate -m "$(m)"
+
+checklist-import:
+	python -m app.checks.cli import checklist
+
+checklist-export:
+	python -m app.checks.cli export checklist
