@@ -14,6 +14,7 @@ from app.core.security import (
     InvalidTokenError,
     create_access_token,
     hash_password,
+    hash_token,
     new_refresh_token,
     read_signed_token,
     verify_password,
@@ -72,10 +73,49 @@ async def login(session: AsyncSession, user: User) -> tuple[str, str]:
     return create_access_token(user.id, family_id), raw_refresh_token
 
 
-async def logout(session: AsyncSession, session_id: uuid.UUID) -> None:
-    await session.execute(
-        update(RefreshToken)
-        .where(RefreshToken.family_id == session_id, RefreshToken.revoked_at.is_(None))
-        .values(revoked_at=datetime.now(UTC))
+async def refresh(session: AsyncSession, raw_refresh_token: str) -> tuple[str, str]:
+    """Rotate a refresh token. Returns the new access token and raw refresh token.
+
+    Presenting an already revoked token means it was copied, so the whole family is revoked.
+    """
+    token = await session.scalar(
+        select(RefreshToken)
+        .where(RefreshToken.token_hash == hash_token(raw_refresh_token))
+        .with_for_update()
+    )
+    now = datetime.now(UTC)
+    if token is None or token.expires_at <= now:
+        raise _invalid_refresh_token()
+    if token.revoked_at is not None:
+        await _revoke_family(session, token.family_id)
+        await session.commit()
+        raise _invalid_refresh_token()
+    token.revoked_at = now
+    new_raw_token, new_hash = new_refresh_token()
+    session.add(
+        RefreshToken(
+            user_id=token.user_id,
+            family_id=token.family_id,
+            token_hash=new_hash,
+            expires_at=now + timedelta(days=get_settings().refresh_token_days),
+        )
     )
     await session.commit()
+    return create_access_token(token.user_id, token.family_id), new_raw_token
+
+
+async def logout(session: AsyncSession, session_id: uuid.UUID) -> None:
+    await _revoke_family(session, session_id)
+    await session.commit()
+
+
+async def _revoke_family(session: AsyncSession, family_id: uuid.UUID) -> None:
+    await session.execute(
+        update(RefreshToken)
+        .where(RefreshToken.family_id == family_id, RefreshToken.revoked_at.is_(None))
+        .values(revoked_at=datetime.now(UTC))
+    )
+
+
+def _invalid_refresh_token() -> AppError:
+    return AppError(401, "invalid_refresh_token", "Your session has expired. Sign in again.")
