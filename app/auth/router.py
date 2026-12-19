@@ -7,6 +7,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.auth import service
 from app.auth.cookies import REFRESH_COOKIE, clear_auth_cookies, set_auth_cookies
 from app.auth.models import User
+from app.auth.rate_limits import limit_login, limit_registration
 from app.auth.schemas import (
     LoginRequest,
     RegisterRequest,
@@ -24,7 +25,7 @@ Session = Annotated[AsyncSession, Depends(get_session)]
 Sender = Annotated[EmailSender, Depends(get_email_sender)]
 
 
-@router.post("/register", status_code=202)
+@router.post("/register", status_code=202, dependencies=[Depends(limit_registration)])
 async def register(body: RegisterRequest, session: Session, sender: Sender) -> StatusResponse:
     await service.register(session, sender, body.email, body.password)
     return StatusResponse(status="verification_sent")
@@ -36,7 +37,7 @@ async def verify_email(body: VerifyEmailRequest, session: Session) -> StatusResp
     return StatusResponse(status="verified")
 
 
-@router.post("/login")
+@router.post("/login", dependencies=[Depends(limit_login)])
 async def login(body: LoginRequest, response: Response, session: Session) -> UserResponse:
     user = await service.authenticate(session, body.email, body.password)
     access_token, refresh_token = await service.login(session, user)

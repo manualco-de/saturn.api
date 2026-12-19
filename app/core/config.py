@@ -39,6 +39,11 @@ class Settings(BaseSettings):
     http_timeout_seconds: float = 10
     http_max_redirects: int = 5
     regex_timeout_seconds: float = 1
+    login_pair_limit: int = 10
+    login_ip_limit: int = 50
+    login_window_seconds: int = 15 * 60
+    register_ip_limit: int = 5
+    register_window_seconds: int = 60 * 60
     free_scans_per_month: int | None = None
 
     @model_validator(mode="after")
