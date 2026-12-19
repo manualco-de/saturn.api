@@ -10,6 +10,7 @@ from app.auth.models import User
 from app.core.database import get_session
 from app.core.errors import AppError
 from app.core.security import AccessClaims, InvalidTokenError, decode_access_token
+from app.scans.models import Scan
 from app.targets.models import Target
 
 AccessCookie = Annotated[str | None, Cookie(alias=ACCESS_COOKIE)]
@@ -63,3 +64,19 @@ async def get_owned_target(
     if target is None:
         raise AppError(404, "target_not_found", "Target not found.")
     return target
+
+
+async def get_owned_scan(
+    scan_id: uuid.UUID,
+    user: Annotated[User, Depends(current_user)],
+    session: Annotated[AsyncSession, Depends(get_session)],
+) -> Scan:
+    """404 for a missing scan and for one on another user's target."""
+    scan = await session.scalar(
+        select(Scan)
+        .join(Target, Scan.target_id == Target.id)
+        .where(Scan.id == scan_id, Target.user_id == user.id)
+    )
+    if scan is None:
+        raise AppError(404, "scan_not_found", "Scan not found.")
+    return scan
