@@ -1,7 +1,10 @@
 from functools import lru_cache
-from typing import Literal
+from typing import Literal, Self
 
+from pydantic import model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
+
+TEST_SECRET_KEY = "test-secret-key-that-is-long-enough-for-hs256"
 
 
 class Settings(BaseSettings):
@@ -10,6 +13,19 @@ class Settings(BaseSettings):
     environment: Literal["development", "test", "production"] = "development"
     public_base_url: str = "http://localhost:5173"
     database_url: str = "postgresql+asyncpg://saturn:saturn@localhost:5432/saturn"
+    secret_key: str = ""
+    access_token_minutes: int = 15
+    refresh_token_days: int = 30
+    email_token_hours: int = 24
+    cookie_secure: bool = True
+
+    @model_validator(mode="after")
+    def require_secret_key_outside_tests(self) -> Self:
+        if not self.secret_key:
+            if self.environment != "test":
+                raise ValueError("SECRET_KEY is required")
+            self.secret_key = TEST_SECRET_KEY
+        return self
 
 
 @lru_cache

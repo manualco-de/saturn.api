@@ -2,6 +2,7 @@ from fastapi import APIRouter, FastAPI
 
 from app.core import health
 from app.core.config import get_settings
+from app.core.csrf import CsrfMiddleware
 from app.core.errors import register_error_handlers
 
 
@@ -14,6 +15,7 @@ def create_app() -> FastAPI:
         redoc_url=None,
     )
     register_error_handlers(app)
+    app.add_middleware(CsrfMiddleware)
 
     api_router = APIRouter(prefix="/api")
     api_router.include_router(health.router)

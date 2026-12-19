@@ -10,6 +10,7 @@ from sqlalchemy.pool import NullPool
 
 from alembic import command
 from app.core.config import get_settings
+from app.core.csrf import CSRF_HEADER
 from app.core.database import get_session
 from app.main import create_app
 
@@ -65,7 +66,9 @@ def app(db_session: AsyncSession) -> FastAPI:
 
 @pytest.fixture
 async def client(app: FastAPI) -> AsyncIterator[AsyncClient]:
-    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as http:
+    async with AsyncClient(
+        transport=ASGITransport(app=app), base_url="http://test", headers={CSRF_HEADER: "1"}
+    ) as http:
         yield http
 
 
