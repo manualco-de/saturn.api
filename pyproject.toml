@@ -13,6 +13,7 @@ dependencies = [
     "alembic",
     "argon2-cffi",
     "pyjwt",
+    "regex",
 ]
 
 [project.optional-dependencies]
@@ -22,6 +23,7 @@ dev = [
     "pytest",
     "pytest-asyncio",
     "httpx",
+    "types-regex",
 ]
 
 [tool.setuptools.packages.find]
