@@ -793,6 +793,65 @@
         }
       }
     },
+    "/api/admin/checks/import": {
+      "post": {
+        "tags": [
+          "admin"
+        ],
+        "summary": "Import Checks",
+        "operationId": "import_checks_api_admin_checks_import_post",
+        "parameters": [
+          {
+            "name": "saturn_access",
+            "in": "cookie",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Saturn Access"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ChecklistImport"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChecklistImportResult"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/admin/checks/{key}": {
       "patch": {
         "tags": [
@@ -1056,6 +1115,52 @@
         "type": "object",
         "title": "CheckUpdate",
         "description": "A non-empty subset of the fields an admin may change. `draft` cannot be set."
+      },
+      "ChecklistImport": {
+        "properties": {
+          "yaml": {
+            "type": "string",
+            "maxLength": 1000000,
+            "title": "Yaml"
+          }
+        },
+        "type": "object",
+        "required": [
+          "yaml"
+        ],
+        "title": "ChecklistImport"
+      },
+      "ChecklistImportResult": {
+        "properties": {
+          "created": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Created"
+          },
+          "updated": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Updated"
+          },
+          "unchanged": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Unchanged"
+          }
+        },
+        "type": "object",
+        "required": [
+          "created",
+          "updated",
+          "unchanged"
+        ],
+        "title": "ChecklistImportResult"
       },
       "CreateTargetRequest": {
         "properties": {
