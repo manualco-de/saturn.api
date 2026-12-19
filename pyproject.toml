@@ -17,6 +17,7 @@ dependencies = [
     "PyYAML",
     "aiosmtplib",
     "email-validator",
+    "idna",
 ]
 
 [project.optional-dependencies]
