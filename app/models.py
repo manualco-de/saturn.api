@@ -1,2 +1,3 @@
 # Each feature adds its models import here so Alembic autogenerate sees them.
 from app.auth import models as auth_models  # noqa: F401
+from app.checks import models as checks_models  # noqa: F401
