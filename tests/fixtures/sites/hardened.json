@@ -1,0 +1,14 @@
+{
+  "status": 200,
+  "headers": [
+    ["Content-Security-Policy", "default-src 'self'"],
+    ["X-Content-Type-Options", "nosniff"],
+    ["X-Frame-Options", "DENY"],
+    ["Referrer-Policy", "strict-origin-when-cross-origin"],
+    ["Permissions-Policy", "camera=(), microphone=(), geolocation=()"],
+    ["Strict-Transport-Security", "max-age=31536000; includeSubDomains"],
+    ["Server", "nginx"],
+    ["Set-Cookie", "session=abc123; Secure; HttpOnly; SameSite=Lax; Path=/"],
+    ["Set-Cookie", "theme=dark; Path=/"]
+  ]
+}

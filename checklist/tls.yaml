@@ -1,0 +1,14 @@
+- key: missing-hsts
+  title: No Strict-Transport-Security header
+  category: tls
+  tier: passive
+  severity: medium
+  explanation: Without HSTS, a visitor's browser may still try the unencrypted version
+    of your site first, which lets someone on the same network tamper with it.
+  fix_prompt: My site at {url} sends no Strict-Transport-Security header. Add one
+    for my {stack} app with a max-age of at least one year, and include subdomains
+    if they are all served over HTTPS.
+  definition:
+    type: header
+    name: Strict-Transport-Security
+    expect: present

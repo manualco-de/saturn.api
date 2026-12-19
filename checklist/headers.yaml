@@ -1,0 +1,86 @@
+- key: cors-allows-any-origin
+  title: Any website can read your responses
+  category: headers
+  tier: passive
+  severity: low
+  explanation: Your site tells browsers that pages from any other website may read
+    its responses. That is risky if any of those responses are private.
+  fix_prompt: 'My site at {url} sends Access-Control-Allow-Origin: *. Restrict it
+    in my {stack} app to the specific origins that need access, or remove the header
+    if no other site needs it.'
+  definition:
+    type: header
+    name: Access-Control-Allow-Origin
+    expect: not_matches
+    pattern: ^\*$
+- key: missing-csp
+  title: No Content-Security-Policy header
+  category: headers
+  tier: passive
+  severity: medium
+  explanation: Without a Content-Security-Policy, a cross-site scripting flaw anywhere
+    on your site can load and run any script.
+  fix_prompt: My site at {url} sends no Content-Security-Policy header. Add one for
+    my {stack} app that allows only the script, style and image sources the app actually
+    uses.
+  definition:
+    type: header
+    name: Content-Security-Policy
+    expect: present
+- key: missing-permissions-policy
+  title: No Permissions-Policy header
+  category: headers
+  tier: passive
+  severity: info
+  explanation: Your site does not say which browser features, such as the camera,
+    microphone or location, its pages may use. A restrictive policy limits what injected
+    or embedded code can do.
+  fix_prompt: My site at {url} sends no Permissions-Policy header. Add one for my
+    {stack} app that turns off every browser feature the app does not use.
+  definition:
+    type: header
+    name: Permissions-Policy
+    expect: present
+- key: missing-referrer-policy
+  title: No Referrer-Policy header
+  category: headers
+  tier: passive
+  severity: low
+  explanation: Without a referrer policy, browsers may send the full address of your
+    pages, including private details in the URL, to other websites your visitors click
+    through to.
+  fix_prompt: My site at {url} sends no Referrer-Policy header. Add one for my {stack}
+    app, such as strict-origin-when-cross-origin.
+  definition:
+    type: header
+    name: Referrer-Policy
+    expect: present
+- key: missing-x-content-type-options
+  title: Browsers may guess file types
+  category: headers
+  tier: passive
+  severity: low
+  explanation: Without this header, browsers may treat an uploaded or served file
+    as a different type than intended, which can turn a harmless file into running
+    code.
+  fix_prompt: 'My site at {url} does not send X-Content-Type-Options: nosniff. Add
+    that header in my {stack} app for all responses.'
+  definition:
+    type: header
+    name: X-Content-Type-Options
+    expect: matches
+    pattern: (?i)^nosniff$
+- key: missing-x-frame-options
+  title: Your pages can be embedded in other sites
+  category: headers
+  tier: passive
+  severity: low
+  explanation: Without this header, another website can show your pages inside a hidden
+    frame and trick visitors into clicking things they cannot see.
+  fix_prompt: 'My site at {url} sends no X-Frame-Options header. Add X-Frame-Options:
+    DENY, or a frame-ancestors rule in the Content-Security-Policy, in my {stack}
+    app.'
+  definition:
+    type: header
+    name: X-Frame-Options
+    expect: present

@@ -1,0 +1,44 @@
+- key: cookie-missing-httponly
+  title: Session cookie readable by scripts
+  category: cookies
+  tier: passive
+  severity: medium
+  explanation: Your session cookie can be read by scripts running on the page. If
+    an attacker injects a script, they can steal the visitor's login.
+  fix_prompt: My site at {url} sets a session cookie without the HttpOnly flag. Set
+    HttpOnly on every session and authentication cookie in my {stack} app.
+  definition:
+    type: cookie
+    name_pattern: (?i)(sess|sid|auth|token|jwt)
+    require:
+    - httponly
+- key: cookie-missing-samesite
+  title: Session cookie has no SameSite setting
+  category: cookies
+  tier: passive
+  severity: low
+  explanation: Without a SameSite setting, your session cookie may be sent along with
+    requests started by other websites, which helps attackers forge actions on a visitor's
+    behalf.
+  fix_prompt: My site at {url} sets a session cookie without the SameSite attribute.
+    Set SameSite=Lax, or Strict where possible, on every session and authentication
+    cookie in my {stack} app.
+  definition:
+    type: cookie
+    name_pattern: (?i)(sess|sid|auth|token|jwt)
+    require:
+    - samesite
+- key: cookie-missing-secure
+  title: Session cookie can travel unencrypted
+  category: cookies
+  tier: passive
+  severity: medium
+  explanation: Your session cookie is not restricted to encrypted connections, so
+    it can be exposed if a visitor ever loads your site over plain HTTP.
+  fix_prompt: My site at {url} sets a session cookie without the Secure flag. Set
+    Secure on every session and authentication cookie in my {stack} app.
+  definition:
+    type: cookie
+    name_pattern: (?i)(sess|sid|auth|token|jwt)
+    require:
+    - secure
