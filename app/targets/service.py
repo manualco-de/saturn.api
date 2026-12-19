@@ -1,5 +1,6 @@
 import secrets
 import uuid
+from datetime import UTC, datetime
 
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
@@ -9,15 +10,14 @@ from app.core.errors import AppError
 from app.targets.hostnames import InvalidHostnameError, normalise_hostname
 from app.targets.models import Target
 from app.targets.schemas import TargetResponse, VerificationRecord
-
-VERIFICATION_RECORD_PREFIX = "_saturn-verify"
+from app.targets.verification import TxtResolver, check_ownership, record_name, record_value
 
 
 def verification_record(target: Target) -> VerificationRecord:
     return VerificationRecord(
         record_type="TXT",
-        record_name=f"{VERIFICATION_RECORD_PREFIX}.{target.hostname}",
-        record_value=f"saturn-verify={target.verification_token}",
+        record_name=record_name(target.hostname),
+        record_value=record_value(target.verification_token),
     )
 
 
@@ -61,3 +61,19 @@ async def list_targets(session: AsyncSession, user_id: uuid.UUID) -> list[Target
 async def delete_target(session: AsyncSession, target: Target) -> None:
     await session.delete(target)
     await session.commit()
+
+
+async def verify(session: AsyncSession, resolver: TxtResolver, target: Target) -> Target:
+    """Make verified_at reflect the latest check; a failed check clears it."""
+    if await check_ownership(resolver, target):
+        target.verified_at = target.verified_at or datetime.now(UTC)
+        await session.commit()
+        return target
+    target.verified_at = None
+    await session.commit()
+    raise AppError(
+        422,
+        "verification_failed",
+        f"We could not find the TXT record {record_name(target.hostname)} "
+        f"with the value {record_value(target.verification_token)}.",
+    )
