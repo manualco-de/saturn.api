@@ -25,6 +25,8 @@ class Settings(BaseSettings):
     smtp_password: str = ""
     smtp_from: str = "Saturn <no-reply@localhost>"
     smtp_starttls: bool = True
+    job_max_attempts: int = 3
+    scan_total_seconds: int = 300
 
     @model_validator(mode="after")
     def require_secret_key_outside_tests(self) -> Self:
