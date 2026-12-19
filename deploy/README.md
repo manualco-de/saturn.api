@@ -27,6 +27,38 @@ One VPS with Docker runs everything from `docker-compose.yml`: Caddy, the web bu
 
    The `checklist/` folder is not in the image; mount it with `-v ./checklist:/srv/saturn/checklist:ro`. Then enable the checks you want from the admin area.
 
+## Backups
+
+The `backup` service dumps the database every day at `BACKUP_HOUR` (UTC), encrypts the dump with `age` and uploads it with `rclone`. Copies older than `BACKUP_RETENTION_DAYS` are deleted from the remote. The dump is piped straight into `age`, so no plain copy is written to disk. Generate the key pair on your own machine with `age-keygen` and put only the public key in `BACKUP_AGE_RECIPIENT`.
+
+Run one backup now: `docker compose exec backup backup.sh`.
+
+### Restore
+
+A restore must be tested before launch. Do it with a throwaway database.
+
+1. List and download a backup (use the `RCLONE_CONFIG_OFFSITE_*` values from `.env`, or your own rclone config):
+
+   ```
+   rclone ls "$BACKUP_REMOTE"
+   rclone copy "$BACKUP_REMOTE/saturn-20260101T030000Z.dump.age" .
+   ```
+
+2. Decrypt with the private key:
+
+   ```
+   age --decrypt --identity key.txt --output saturn.dump saturn-20260101T030000Z.dump.age
+   ```
+
+3. Restore into an empty database:
+
+   ```
+   createdb -h localhost -U postgres saturn_restore
+   pg_restore --no-owner --dbname saturn_restore -h localhost -U postgres saturn.dump
+   ```
+
+4. Delete `saturn.dump` afterwards; it is unencrypted.
+
 ## Checking the files
 
 `make deploy-validate` (needs Docker) renders the Compose file with `.env.example`. `make check` also tests the Compose file and Caddyfile as text.

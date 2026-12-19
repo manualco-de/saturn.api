@@ -83,3 +83,31 @@ def test_env_example_holds_only_placeholders() -> None:
     for name, value in re.findall(r"^([A-Z_]+)=(.*)$", ENV_EXAMPLE, flags=re.MULTILINE):
         if name.endswith(("PASSWORD", "SECRET_KEY")):
             assert value.startswith("replace-"), name
+
+
+def test_backup_is_on_the_db_and_egress_networks() -> None:
+    assert set(SERVICES["backup"]["networks"]) == {"db", "egress"}
+
+
+def test_backup_variables_are_listed_in_env_example() -> None:
+    listed = set(re.findall(r"^([A-Z_]+)=", ENV_EXAMPLE, flags=re.MULTILINE))
+    settings = set(SERVICES["backup"]["environment"])
+    required = {"BACKUP_AGE_RECIPIENT", "BACKUP_REMOTE", "BACKUP_RETENTION_DAYS", "BACKUP_HOUR"}
+    assert required <= settings
+    assert {name for name in settings if name.startswith(("BACKUP_", "RCLONE_CONFIG_"))} <= listed
+
+
+def test_backup_script_encrypts_the_dump_in_a_pipe_and_prunes_old_copies() -> None:
+    script = (DEPLOY / "backup" / "backup.sh").read_text()
+    assert re.search(r"pg_dump [^|]*\\\n\s*\| age .*\\\n\s*\| rclone rcat", script)
+    assert "rclone delete" in script
+    assert "--min-age" in script
+
+
+def test_every_deploy_script_starts_with_strict_mode() -> None:
+    scripts = list(DEPLOY.rglob("*.sh"))
+    assert scripts
+    for script in scripts:
+        lines = script.read_text().splitlines()
+        assert lines[0].startswith("#!"), script
+        assert lines[1] == "set -euo pipefail", script
