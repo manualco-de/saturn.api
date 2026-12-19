@@ -1,0 +1,9 @@
+{
+  "status": 200,
+  "headers": [
+    ["Access-Control-Allow-Origin", "*"],
+    ["Server", "Apache/2.4.41 (Ubuntu)"],
+    ["X-Powered-By", "PHP/7.4.3"],
+    ["Set-Cookie", "session=abc123; Path=/"]
+  ]
+}

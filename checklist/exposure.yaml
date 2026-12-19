@@ -1,0 +1,28 @@
+- key: server-version-banner
+  title: Server reveals its version
+  category: exposure
+  tier: passive
+  severity: low
+  explanation: Your server announces its software and version number. Attackers use
+    that to look up known weaknesses for exactly that version.
+  fix_prompt: My site at {url} sends a Server header that includes a version number.
+    Change my {stack} server config to hide the version, or send only the product
+    name.
+  definition:
+    type: header
+    name: Server
+    expect: not_matches
+    pattern: \d
+- key: x-powered-by-banner
+  title: Site reveals the technology behind it
+  category: exposure
+  tier: passive
+  severity: low
+  explanation: Your site announces which framework it runs on. That gives attackers
+    a head start in choosing what to try.
+  fix_prompt: My site at {url} sends an X-Powered-By header. Remove it in my {stack}
+    app or server config.
+  definition:
+    type: header
+    name: X-Powered-By
+    expect: absent
