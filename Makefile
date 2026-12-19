@@ -1,4 +1,4 @@
-.PHONY: install format lint types test check run worker openapi db-up migrate revision checklist-import checklist-export
+.PHONY: install format lint types test check run worker openapi db-up migrate revision checklist-import checklist-export make-admin
 
 install:
 	pip install -e ".[dev]"
@@ -42,3 +42,6 @@ checklist-import:
 
 checklist-export:
 	python -m app.checks.cli export checklist
+
+make-admin:
+	python -m app.auth.cli make-admin "$(EMAIL)"
