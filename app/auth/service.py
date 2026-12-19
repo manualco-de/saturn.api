@@ -1,12 +1,26 @@
+import uuid
+from datetime import UTC, datetime, timedelta
+
 from sqlalchemy import select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.auth.emails import VERIFY_EMAIL_PURPOSE, existing_account_email, verification_email
-from app.auth.models import User
+from app.auth.models import RefreshToken, User
+from app.core.config import get_settings
 from app.core.email import EmailSender
 from app.core.errors import AppError
-from app.core.security import InvalidTokenError, hash_password, read_signed_token
+from app.core.security import (
+    InvalidTokenError,
+    create_access_token,
+    hash_password,
+    new_refresh_token,
+    read_signed_token,
+    verify_password,
+)
+
+# Verified against when the email is unknown, so both failures take the same time.
+_DUMMY_PASSWORD_HASH = hash_password("dummy-password-for-timing")
 
 
 async def register(session: AsyncSession, sender: EmailSender, email: str, password: str) -> None:
@@ -32,4 +46,36 @@ async def verify_email(session: AsyncSession, token: str) -> None:
     except InvalidTokenError as error:
         raise AppError(400, "invalid_token", "The link is invalid or has expired.") from error
     await session.execute(update(User).where(User.email == email).values(is_email_verified=True))
+    await session.commit()
+
+
+async def authenticate(session: AsyncSession, email: str, password: str) -> User:
+    user = await session.scalar(select(User).where(User.email == email))
+    password_hash = user.password_hash if user else _DUMMY_PASSWORD_HASH
+    password_is_correct = verify_password(password, password_hash)
+    if user is None or not password_is_correct:
+        raise AppError(401, "invalid_credentials", "The email or password is incorrect.")
+    return user
+
+
+async def login(session: AsyncSession, user: User) -> tuple[str, str]:
+    """Start a session. Returns the access token and the raw refresh token."""
+    family_id = uuid.uuid4()
+    raw_refresh_token, token_hash = new_refresh_token()
+    expires_at = datetime.now(UTC) + timedelta(days=get_settings().refresh_token_days)
+    session.add(
+        RefreshToken(
+            user_id=user.id, family_id=family_id, token_hash=token_hash, expires_at=expires_at
+        )
+    )
+    await session.commit()
+    return create_access_token(user.id, family_id), raw_refresh_token
+
+
+async def logout(session: AsyncSession, session_id: uuid.UUID) -> None:
+    await session.execute(
+        update(RefreshToken)
+        .where(RefreshToken.family_id == session_id, RefreshToken.revoked_at.is_(None))
+        .values(revoked_at=datetime.now(UTC))
+    )
     await session.commit()

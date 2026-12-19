@@ -1,0 +1,49 @@
+import uuid
+from typing import Annotated
+
+from fastapi import Cookie, Depends
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.auth.cookies import ACCESS_COOKIE
+from app.auth.models import User
+from app.core.database import get_session
+from app.core.errors import AppError
+from app.core.security import AccessClaims, InvalidTokenError, decode_access_token
+
+AccessCookie = Annotated[str | None, Cookie(alias=ACCESS_COOKIE)]
+
+
+def _not_authenticated() -> AppError:
+    return AppError(401, "not_authenticated", "You are not signed in.")
+
+
+async def current_user(
+    session: Annotated[AsyncSession, Depends(get_session)], access_token: AccessCookie = None
+) -> User:
+    if access_token is None:
+        raise _not_authenticated()
+    try:
+        claims = decode_access_token(access_token)
+    except InvalidTokenError as error:
+        raise _not_authenticated() from error
+    user = await session.get(User, claims.user_id)
+    if user is None:
+        raise _not_authenticated()
+    return user
+
+
+async def current_verified_user(user: Annotated[User, Depends(current_user)]) -> User:
+    if not user.is_email_verified:
+        raise AppError(403, "email_not_verified", "Verify your email address first.")
+    return user
+
+
+def optional_session_id(access_token: AccessCookie = None) -> uuid.UUID | None:
+    """The login session of the request, or None when there is no valid session."""
+    if access_token is None:
+        return None
+    try:
+        claims: AccessClaims = decode_access_token(access_token)
+    except InvalidTokenError:
+        return None
+    return claims.session_id
