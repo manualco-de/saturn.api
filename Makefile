@@ -1,4 +1,4 @@
-.PHONY: install format lint types test check run worker openapi db-up migrate revision checklist-import checklist-export make-admin
+.PHONY: install format lint types test check run worker openapi db-up migrate revision checklist-import checklist-export make-admin deploy-validate
 
 install:
 	pip install -e ".[dev]"
@@ -45,3 +45,6 @@ checklist-export:
 
 make-admin:
 	python -m app.auth.cli make-admin "$(EMAIL)"
+
+deploy-validate:
+	docker compose -f deploy/docker-compose.yml --env-file deploy/.env.example config -q

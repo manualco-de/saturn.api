@@ -1,0 +1,119 @@
+# Production stack for one VPS. Run from /opt/saturn with a filled-in .env next to this file.
+
+x-api-image: &api-image ghcr.io/manualco-de/saturn-api:${API_IMAGE_TAG:-main}
+
+x-api-environment: &api-environment
+  ENVIRONMENT: production
+  PUBLIC_BASE_URL: https://${SATURN_DOMAIN:?set SATURN_DOMAIN}
+  SECRET_KEY: ${SECRET_KEY:?set SECRET_KEY}
+  EMAIL_BACKEND: smtp
+  SMTP_HOST: ${SMTP_HOST:?set SMTP_HOST}
+  SMTP_PORT: ${SMTP_PORT:-587}
+  SMTP_USERNAME: ${SMTP_USERNAME:-}
+  SMTP_PASSWORD: ${SMTP_PASSWORD:-}
+  SMTP_FROM: ${SMTP_FROM:?set SMTP_FROM}
+
+services:
+  caddy:
+    image: caddy:2
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+    environment:
+      SATURN_DOMAIN: ${SATURN_DOMAIN:?set SATURN_DOMAIN}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - web_dist:/srv/web:ro
+      - caddy_data:/data
+    networks: [edge]
+    depends_on:
+      - api
+
+  web:
+    image: ghcr.io/manualco-de/saturn-web:${WEB_IMAGE_TAG:-main}
+    restart: "no"
+    volumes:
+      - web_dist:/srv/web
+
+  postgres:
+    image: postgres:17
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_SUPERUSER:-postgres}
+      POSTGRES_PASSWORD: ${POSTGRES_SUPERUSER_PASSWORD:?set POSTGRES_SUPERUSER_PASSWORD}
+      POSTGRES_DB: saturn
+      SATURN_MIGRATOR_PASSWORD: ${SATURN_MIGRATOR_PASSWORD:?set SATURN_MIGRATOR_PASSWORD}
+      SATURN_API_PASSWORD: ${SATURN_API_PASSWORD:?set SATURN_API_PASSWORD}
+      SATURN_WORKER_PASSWORD: ${SATURN_WORKER_PASSWORD:?set SATURN_WORKER_PASSWORD}
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ./postgres/init:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_SUPERUSER:-postgres} -d saturn"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+    networks: [db]
+
+  migrate:
+    image: *api-image
+    restart: "no"
+    command: ["alembic", "upgrade", "head"]
+    environment:
+      <<: *api-environment
+      DATABASE_URL: postgresql+asyncpg://saturn_migrator:${SATURN_MIGRATOR_PASSWORD}@postgres:5432/saturn
+    depends_on:
+      postgres:
+        condition: service_healthy
+    networks: [db]
+
+  grants:
+    image: postgres:17
+    restart: "no"
+    command: ["psql", "-v", "ON_ERROR_STOP=1", "-h", "postgres", "-U", "saturn_migrator", "-d", "saturn", "-f", "/grants.sql"]
+    environment:
+      PGPASSWORD: ${SATURN_MIGRATOR_PASSWORD}
+    volumes:
+      - ./postgres/grants.sql:/grants.sql:ro
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    networks: [db]
+
+  api:
+    image: *api-image
+    restart: unless-stopped
+    environment:
+      <<: *api-environment
+      DATABASE_URL: postgresql+asyncpg://saturn_api:${SATURN_API_PASSWORD}@postgres:5432/saturn
+    depends_on:
+      grants:
+        condition: service_completed_successfully
+    networks: [edge, db, egress]
+
+  worker:
+    image: *api-image
+    restart: unless-stopped
+    command: ["python", "worker.py"]
+    cpus: ${WORKER_CPUS:-1}
+    mem_limit: ${WORKER_MEMORY:-1g}
+    environment:
+      <<: *api-environment
+      DATABASE_URL: postgresql+asyncpg://saturn_worker:${SATURN_WORKER_PASSWORD}@postgres:5432/saturn
+      WORKER_CONCURRENCY: "1"
+    depends_on:
+      grants:
+        condition: service_completed_successfully
+    networks: [db, egress]
+
+networks:
+  edge: {}
+  db:
+    internal: true
+  egress: {}
+
+volumes:
+  web_dist: {}
+  caddy_data: {}
+  postgres_data: {}
