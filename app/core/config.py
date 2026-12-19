@@ -9,6 +9,7 @@ class Settings(BaseSettings):
 
     environment: Literal["development", "test", "production"] = "development"
     public_base_url: str = "http://localhost:5173"
+    database_url: str = "postgresql+asyncpg://saturn:saturn@localhost:5432/saturn"
 
 
 @lru_cache
