@@ -13,19 +13,25 @@ class AppError(Exception):
         code: str,
         message: str,
         fields: dict[str, str] | None = None,
+        headers: dict[str, str] | None = None,
     ) -> None:
         super().__init__(message)
         self.status_code = status_code
         self.code = code
         self.message = message
         self.fields = fields
+        self.headers = headers
 
 
 def error_response(
-    status_code: int, code: str, message: str, fields: dict[str, str] | None = None
+    status_code: int,
+    code: str,
+    message: str,
+    fields: dict[str, str] | None = None,
+    headers: dict[str, str] | None = None,
 ) -> JSONResponse:
     body = {"error": {"code": code, "message": message, "fields": fields}}
-    return JSONResponse(status_code=status_code, content=body)
+    return JSONResponse(status_code=status_code, content=body, headers=headers)
 
 
 def _field_name(location: tuple[Any, ...]) -> str:
@@ -35,7 +41,7 @@ def _field_name(location: tuple[Any, ...]) -> str:
 
 async def _handle_app_error(_: Request, error: Exception) -> JSONResponse:
     assert isinstance(error, AppError)
-    return error_response(error.status_code, error.code, error.message, error.fields)
+    return error_response(error.status_code, error.code, error.message, error.fields, error.headers)
 
 
 async def _handle_http_exception(_: Request, error: Exception) -> JSONResponse:
