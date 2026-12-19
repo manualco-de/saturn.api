@@ -1,4 +1,4 @@
-.PHONY: install format lint types test check run openapi db-up migrate revision checklist-import checklist-export
+.PHONY: install format lint types test check run worker openapi db-up migrate revision checklist-import checklist-export
 
 install:
 	pip install -e ".[dev]"
@@ -21,6 +21,9 @@ check: lint types test
 
 run:
 	uvicorn app.main:create_app --reload --factory
+
+worker:
+	python worker.py
 
 openapi:
 	python -m app.openapi > openapi.json

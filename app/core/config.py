@@ -1,3 +1,5 @@
+import os
+import socket
 from functools import lru_cache
 from typing import Literal, Self
 
@@ -26,6 +28,9 @@ class Settings(BaseSettings):
     smtp_from: str = "Saturn <no-reply@localhost>"
     smtp_starttls: bool = True
     job_max_attempts: int = 3
+    worker_id: str = f"{socket.gethostname()}-{os.getpid()}"
+    worker_poll_seconds: float = 2
+    worker_concurrency: int = 1
     scan_total_seconds: int = 300
     check_timeout_seconds: float = 15
     scan_check_concurrency: int = 5
