@@ -1,29 +1,23 @@
 import uuid
 from datetime import datetime
-from enum import StrEnum
 from typing import Any
 
-from sqlalchemy import CheckConstraint, DateTime, Index, Integer, Text, func, text
+from sqlalchemy import DateTime, Index, Integer, Text, func, text
 from sqlalchemy.dialects.postgresql import JSONB, UUID
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.checks.enums import Category, CheckKind, CheckStatus, Severity, Tier
-from app.core.database import Base
-
-
-def _one_of(column: str, enum: type[StrEnum]) -> CheckConstraint:
-    values = ", ".join(f"'{member.value}'" for member in enum)
-    return CheckConstraint(f"{column} IN ({values})", name=column)
+from app.core.database import Base, one_of
 
 
 class Check(Base):
     __tablename__ = "checks"
     __table_args__ = (
-        _one_of("category", Category),
-        _one_of("kind", CheckKind),
-        _one_of("tier", Tier),
-        _one_of("severity", Severity),
-        _one_of("status", CheckStatus),
+        one_of("category", Category),
+        one_of("kind", CheckKind),
+        one_of("tier", Tier),
+        one_of("severity", Severity),
+        one_of("status", CheckStatus),
         Index("ix_checks_status_tier", "status", "tier"),
     )
 
