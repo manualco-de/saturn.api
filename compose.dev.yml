@@ -1,0 +1,14 @@
+services:
+  db:
+    image: postgres:17
+    environment:
+      POSTGRES_USER: saturn
+      POSTGRES_PASSWORD: saturn
+      POSTGRES_DB: saturn
+    ports:
+      - "5432:5432"
+    volumes:
+      - saturn_db:/var/lib/postgresql/data
+
+volumes:
+  saturn_db:
