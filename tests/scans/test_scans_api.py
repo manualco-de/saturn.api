@@ -9,7 +9,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.auth.models import User
 from app.core.config import get_settings
 from app.scans.enums import JobStatus, ScanStatus
-from app.scans.models import Scan, ScanJob
+from app.scans.models import Finding, Scan, ScanJob
 from app.targets.models import Target
 from tests.auth.test_login import access_cookie
 from tests.targets.test_targets_api import make_user
@@ -223,7 +223,7 @@ async def test_history_of_another_users_target_is_not_found(
 async def test_scan_detail_includes_hostname_and_a_null_report(
     client: AsyncClient, db_session: AsyncSession, owner: User
 ) -> None:
-    scan = await add_scan(db_session, await add_target(db_session, owner))
+    scan = await add_scan(db_session, await add_target(db_session, owner), ScanStatus.QUEUED)
 
     response = await client.get(f"/api/scans/{scan.id}", headers=access_cookie(owner))
 
@@ -243,6 +243,139 @@ async def test_scan_of_another_user_is_not_found(
 
     assert response.status_code == 404
     assert response.json()["error"]["code"] == "scan_not_found"
+
+
+async def add_completed_scan(session: AsyncSession, owner: User) -> Scan:
+    scan = await add_scan(session, await add_target(session, owner))
+    scan.score, scan.grade = 42, "F"
+    scan.checks_total, scan.checks_passed = 21, 14
+    scan.category_scores = {"secrets": 75, "tls": 100, "headers": 88}
+    await session.commit()
+    return scan
+
+
+def add_finding(session: AsyncSession, scan: Scan, title: str, severity: str, **fields) -> None:  # type: ignore[no-untyped-def]
+    session.add(
+        Finding(
+            scan_id=scan.id,
+            check_key=title.lower().replace(" ", "-"),
+            check_version=1,
+            title=title,
+            category=fields.get("category", "headers"),
+            severity=severity,
+            explanation=f"{title} is a problem. It is bad.",
+            fix_prompt=f"Fix {title}.",
+            evidence=fields.get("evidence", []),
+        )
+    )
+
+
+async def get_report(client: AsyncClient, owner: User, scan: Scan) -> dict:  # type: ignore[type-arg]
+    response = await client.get(f"/api/scans/{scan.id}", headers=access_cookie(owner))
+    assert response.status_code == 200
+    return dict(response.json()["report"])
+
+
+async def test_completed_scan_returns_the_full_report(
+    client: AsyncClient, db_session: AsyncSession, owner: User
+) -> None:
+    scan = await add_completed_scan(db_session, owner)
+    add_finding(db_session, scan, "Zebra header", "medium")
+    add_finding(db_session, scan, "Stripe key", "critical", category="secrets")
+    add_finding(db_session, scan, "Alpha header", "medium")
+    await db_session.commit()
+
+    report = await get_report(client, owner, scan)
+
+    assert report["score"] == 42
+    assert report["grade"] == "F"
+    assert (report["checks_total"], report["checks_passed"]) == (21, 14)
+    assert report["severity_counts"] == {
+        "critical": 1,
+        "high": 0,
+        "medium": 2,
+        "low": 0,
+        "info": 0,
+    }
+    titles = [f["title"] for f in report["findings"]]
+    assert titles == ["Stripe key", "Alpha header", "Zebra header"]
+    assert set(report["findings"][0]) == {
+        "id",
+        "check_key",
+        "title",
+        "category",
+        "severity",
+        "explanation",
+        "fix_prompt",
+        "evidence",
+    }
+    assert set(report["summary"]) == {
+        "headline",
+        "counts",
+        "top_priorities",
+        "strongest_area",
+        "weakest_area",
+        "not_covered",
+    }
+    assert report["summary"]["top_priorities"][0] == "Stripe key: Stripe key is a problem."
+    assert report["combined_fix_prompt"].startswith("My site at https://www.example.com")
+    assert "1. Stripe key: Fix Stripe key." in report["combined_fix_prompt"]
+
+
+async def test_category_scores_follow_the_fixed_order_with_labels(
+    client: AsyncClient, db_session: AsyncSession, owner: User
+) -> None:
+    scan = await add_completed_scan(db_session, owner)
+
+    report = await get_report(client, owner, scan)
+
+    assert report["category_scores"] == [
+        {"category": "tls", "label": "TLS", "score": 100},
+        {"category": "headers", "label": "security headers", "score": 88},
+        {"category": "secrets", "label": "secrets in front-end code", "score": 75},
+    ]
+
+
+async def test_evidence_is_a_list_of_string_valued_objects(
+    client: AsyncClient, db_session: AsyncSession, owner: User
+) -> None:
+    scan = await add_completed_scan(db_session, owner)
+    evidence = [{"url": "https://www.example.com/app.js", "match": "sk_l…9fQ2"}]
+    add_finding(db_session, scan, "Stripe key", "critical", evidence=evidence)
+    await db_session.commit()
+
+    report = await get_report(client, owner, scan)
+
+    assert report["findings"][0]["evidence"] == evidence
+
+
+@pytest.mark.parametrize("status", [ScanStatus.QUEUED, ScanStatus.RUNNING, ScanStatus.FAILED])
+async def test_unfinished_scans_have_no_report(
+    client: AsyncClient, db_session: AsyncSession, owner: User, status: ScanStatus
+) -> None:
+    scan = await add_scan(db_session, await add_target(db_session, owner), status)
+
+    response = await client.get(f"/api/scans/{scan.id}", headers=access_cookie(owner))
+
+    assert response.json()["report"] is None
+
+
+async def test_completed_scan_without_findings_has_an_empty_combined_prompt(
+    client: AsyncClient, db_session: AsyncSession, owner: User
+) -> None:
+    scan = await add_completed_scan(db_session, owner)
+
+    report = await get_report(client, owner, scan)
+
+    assert report["findings"] == []
+    assert report["combined_fix_prompt"] == ""
+    assert report["severity_counts"] == {
+        "critical": 0,
+        "high": 0,
+        "medium": 0,
+        "low": 0,
+        "info": 0,
+    }
 
 
 @pytest.mark.parametrize(

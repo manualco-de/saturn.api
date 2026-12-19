@@ -877,6 +877,28 @@
         ],
         "title": "Category"
       },
+      "CategoryScore": {
+        "properties": {
+          "category": {
+            "$ref": "#/components/schemas/Category"
+          },
+          "label": {
+            "type": "string",
+            "title": "Label"
+          },
+          "score": {
+            "type": "integer",
+            "title": "Score"
+          }
+        },
+        "type": "object",
+        "required": [
+          "category",
+          "label",
+          "score"
+        ],
+        "title": "CategoryScore"
+      },
       "CheckItem": {
         "properties": {
           "key": {
@@ -1048,6 +1070,59 @@
         ],
         "title": "CreateTargetRequest"
       },
+      "FindingOut": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "check_key": {
+            "type": "string",
+            "title": "Check Key"
+          },
+          "title": {
+            "type": "string",
+            "title": "Title"
+          },
+          "category": {
+            "$ref": "#/components/schemas/Category"
+          },
+          "severity": {
+            "$ref": "#/components/schemas/Severity"
+          },
+          "explanation": {
+            "type": "string",
+            "title": "Explanation"
+          },
+          "fix_prompt": {
+            "type": "string",
+            "title": "Fix Prompt"
+          },
+          "evidence": {
+            "items": {
+              "additionalProperties": {
+                "type": "string"
+              },
+              "type": "object"
+            },
+            "type": "array",
+            "title": "Evidence"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "check_key",
+          "title",
+          "category",
+          "severity",
+          "explanation",
+          "fix_prompt",
+          "evidence"
+        ],
+        "title": "FindingOut"
+      },
       "Grade": {
         "type": "string",
         "enum": [
@@ -1111,6 +1186,69 @@
           "password"
         ],
         "title": "RegisterRequest"
+      },
+      "Report": {
+        "properties": {
+          "score": {
+            "type": "integer",
+            "title": "Score"
+          },
+          "grade": {
+            "$ref": "#/components/schemas/Grade"
+          },
+          "checks_total": {
+            "type": "integer",
+            "title": "Checks Total"
+          },
+          "checks_passed": {
+            "type": "integer",
+            "title": "Checks Passed"
+          },
+          "severity_counts": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "propertyNames": {
+              "$ref": "#/components/schemas/Severity"
+            },
+            "type": "object",
+            "title": "Severity Counts"
+          },
+          "category_scores": {
+            "items": {
+              "$ref": "#/components/schemas/CategoryScore"
+            },
+            "type": "array",
+            "title": "Category Scores"
+          },
+          "summary": {
+            "$ref": "#/components/schemas/SummaryOut"
+          },
+          "findings": {
+            "items": {
+              "$ref": "#/components/schemas/FindingOut"
+            },
+            "type": "array",
+            "title": "Findings"
+          },
+          "combined_fix_prompt": {
+            "type": "string",
+            "title": "Combined Fix Prompt"
+          }
+        },
+        "type": "object",
+        "required": [
+          "score",
+          "grade",
+          "checks_total",
+          "checks_passed",
+          "severity_counts",
+          "category_scores",
+          "summary",
+          "findings",
+          "combined_fix_prompt"
+        ],
+        "title": "Report"
       },
       "ScanDetail": {
         "properties": {
@@ -1196,8 +1334,14 @@
             "title": "Error"
           },
           "report": {
-            "type": "null",
-            "title": "Report"
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Report"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "type": "object",
@@ -1333,6 +1477,61 @@
           "status"
         ],
         "title": "StatusResponse"
+      },
+      "SummaryOut": {
+        "properties": {
+          "headline": {
+            "type": "string",
+            "title": "Headline"
+          },
+          "counts": {
+            "type": "string",
+            "title": "Counts"
+          },
+          "top_priorities": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Top Priorities"
+          },
+          "strongest_area": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Strongest Area"
+          },
+          "weakest_area": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Weakest Area"
+          },
+          "not_covered": {
+            "type": "string",
+            "title": "Not Covered"
+          }
+        },
+        "type": "object",
+        "required": [
+          "headline",
+          "counts",
+          "top_priorities",
+          "strongest_area",
+          "weakest_area",
+          "not_covered"
+        ],
+        "title": "SummaryOut"
       },
       "TargetResponse": {
         "properties": {
