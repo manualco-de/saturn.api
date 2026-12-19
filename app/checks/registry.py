@@ -1,4 +1,5 @@
 import logging
+import uuid
 from dataclasses import dataclass
 
 from pydantic import TypeAdapter, ValidationError
@@ -21,6 +22,7 @@ class LoadedCheck:
     """A runnable check with a snapshot of its row, so a scan is unaffected by later edits."""
 
     check: Check
+    check_id: uuid.UUID
     key: str
     version: int
     title: str
@@ -59,6 +61,7 @@ def _build(row: CheckRow) -> Check | None:
 def _snapshot(row: CheckRow, check: Check) -> LoadedCheck:
     return LoadedCheck(
         check=check,
+        check_id=row.id,
         key=row.key,
         version=row.version,
         title=row.title,
