@@ -6,6 +6,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.auth.models import User
 from app.core.database import get_session
 from app.core.deps import current_user, get_owned_target
+from app.core.dns import DnsResolver, get_dns_resolver
 from app.targets import service
 from app.targets.models import Target
 from app.targets.schemas import CreateTargetRequest, TargetResponse
@@ -14,6 +15,7 @@ router = APIRouter(prefix="/targets", tags=["targets"])
 
 Session = Annotated[AsyncSession, Depends(get_session)]
 CurrentUser = Annotated[User, Depends(current_user)]
+Resolver = Annotated[DnsResolver, Depends(get_dns_resolver)]
 OwnedTarget = Annotated[Target, Depends(get_owned_target)]
 
 
@@ -32,6 +34,13 @@ async def create_target(
 @router.get("/{target_id}")
 async def get_target(target: OwnedTarget) -> TargetResponse:
     return service.to_response(target)
+
+
+@router.post("/{target_id}/verify")
+async def verify_target(
+    target: OwnedTarget, session: Session, resolver: Resolver
+) -> TargetResponse:
+    return service.to_response(await service.verify(session, resolver, target))
 
 
 @router.delete("/{target_id}", status_code=204)

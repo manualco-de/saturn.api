@@ -1,14 +1,18 @@
 import uuid
+from collections.abc import Callable
 from datetime import UTC, datetime
 
 import pytest
-from httpx import AsyncClient
+from fastapi import FastAPI
+from httpx import AsyncClient, Response
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.auth.models import User
+from app.core.dns import get_dns_resolver
 from app.core.security import hash_password
 from app.targets.models import Target
 from tests.auth.test_login import access_cookie
+from tests.fakes.dns import FakeDnsResolver
 
 
 async def make_user(session: AsyncSession, email: str) -> User:
@@ -172,3 +176,96 @@ async def test_every_route_requires_a_session(client: AsyncClient, method: str, 
 
     assert response.status_code == 401
     assert response.json()["error"]["code"] == "not_authenticated"
+
+
+@pytest.fixture
+def dns_answers(app: FastAPI) -> Callable[..., FakeDnsResolver]:
+    def install(
+        answers: dict[tuple[str, str], list[str]] | None = None,
+        failing: set[tuple[str, str]] | None = None,
+    ) -> FakeDnsResolver:
+        resolver = FakeDnsResolver(answers, failing)
+        app.dependency_overrides[get_dns_resolver] = lambda: resolver
+        return resolver
+
+    return install
+
+
+def record_of(target: dict) -> tuple[str, str]:  # type: ignore[type-arg]
+    return target["verification"]["record_name"], target["verification"]["record_value"]
+
+
+async def verify(client: AsyncClient, user: User, target_id: str) -> Response:
+    return await client.post(f"/api/targets/{target_id}/verify", headers=access_cookie(user))
+
+
+async def test_verify_succeeds_when_the_txt_record_matches(
+    client: AsyncClient, owner: User, dns_answers: Callable[..., FakeDnsResolver]
+) -> None:
+    target = await add_target(client, owner)
+    name, value = record_of(target)
+    dns_answers({(name, "TXT"): ["other", value]})
+
+    response = await verify(client, owner, target["id"])
+
+    assert response.status_code == 200
+    assert response.json()["verified"] is True
+    assert response.json()["verified_at"] is not None
+
+
+async def test_verify_keeps_the_earlier_timestamp(
+    client: AsyncClient, owner: User, dns_answers: Callable[..., FakeDnsResolver]
+) -> None:
+    target = await add_target(client, owner)
+    name, value = record_of(target)
+    dns_answers({(name, "TXT"): [value]})
+
+    first = (await verify(client, owner, target["id"])).json()["verified_at"]
+    second = (await verify(client, owner, target["id"])).json()["verified_at"]
+
+    assert first == second
+
+
+@pytest.mark.parametrize("case", ["missing", "wrong_token", "lookup_error"])
+async def test_verify_fails_when_the_record_is_not_proven(
+    client: AsyncClient, owner: User, dns_answers: Callable[..., FakeDnsResolver], case: str
+) -> None:
+    target = await add_target(client, owner)
+    name, _ = record_of(target)
+    answers = {"missing": {}, "wrong_token": {(name, "TXT"): ["saturn-verify=nope"]}}
+    dns_answers(answers.get(case), {(name, "TXT")} if case == "lookup_error" else None)
+
+    response = await verify(client, owner, target["id"])
+
+    assert response.status_code == 422
+    assert response.json()["error"]["code"] == "verification_failed"
+    assert name in response.json()["error"]["message"]
+
+
+async def test_failed_verify_clears_an_earlier_verification(
+    client: AsyncClient, owner: User, dns_answers: Callable[..., FakeDnsResolver]
+) -> None:
+    target = await add_target(client, owner)
+    name, value = record_of(target)
+    dns_answers({(name, "TXT"): [value]})
+    await verify(client, owner, target["id"])
+    dns_answers()
+
+    failed = await verify(client, owner, target["id"])
+    current = await client.get(f"/api/targets/{target['id']}", headers=access_cookie(owner))
+
+    assert failed.status_code == 422
+    assert current.json()["verified"] is False
+    assert current.json()["verified_at"] is None
+
+
+async def test_verify_another_users_target_is_not_found(
+    client: AsyncClient, owner: User, other: User, dns_answers: Callable[..., FakeDnsResolver]
+) -> None:
+    target = await add_target(client, owner)
+    dns_answers()
+
+    response = await verify(client, other, target["id"])
+
+    assert response.status_code == 404
+    assert response.json()["error"]["code"] == "target_not_found"
