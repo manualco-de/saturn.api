@@ -26,7 +26,7 @@ Sender = Annotated[EmailSender, Depends(get_email_sender)]
 
 @router.post("/register", status_code=202, dependencies=[Depends(limit_registration)])
 async def register(body: RegisterRequest, session: Session, sender: Sender) -> StatusResponse:
-    await service.register(session, sender, body.email, body.password)
+    await service.register(session, sender, body.email, body.password, body.terms_version)
     return StatusResponse(status="verification_sent")
 
 

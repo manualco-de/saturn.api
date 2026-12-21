@@ -24,12 +24,21 @@ from app.core.security import (
 _DUMMY_PASSWORD_HASH = hash_password("dummy-password-for-timing")
 
 
-async def register(session: AsyncSession, sender: EmailSender, email: str, password: str) -> None:
+async def register(
+    session: AsyncSession, sender: EmailSender, email: str, password: str, terms_version: str
+) -> None:
     """Never reveals whether the email already has an account."""
     existing_id = await session.scalar(select(User.id).where(User.email == email))
     already_registered = existing_id is not None
     if not already_registered:
-        session.add(User(email=email, password_hash=hash_password(password)))
+        session.add(
+            User(
+                email=email,
+                password_hash=hash_password(password),
+                terms_accepted_at=datetime.now(UTC),
+                terms_version=terms_version,
+            )
+        )
         try:
             await session.commit()
         except IntegrityError:

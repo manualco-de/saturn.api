@@ -1283,12 +1283,25 @@
             "maxLength": 128,
             "minLength": 12,
             "title": "Password"
+          },
+          "accepted_terms": {
+            "type": "boolean",
+            "const": true,
+            "title": "Accepted Terms"
+          },
+          "terms_version": {
+            "type": "string",
+            "maxLength": 32,
+            "minLength": 1,
+            "title": "Terms Version"
           }
         },
         "type": "object",
         "required": [
           "email",
-          "password"
+          "password",
+          "accepted_terms",
+          "terms_version"
         ],
         "title": "RegisterRequest"
       },

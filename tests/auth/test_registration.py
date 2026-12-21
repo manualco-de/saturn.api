@@ -15,6 +15,7 @@ from app.core.security import create_signed_token, read_signed_token
 from tests.fakes.email import FakeEmailSender
 
 PASSWORD = "a-long-enough-password"
+TERMS = {"accepted_terms": True, "terms_version": "2026-12"}
 
 
 @pytest.fixture
@@ -27,7 +28,9 @@ def sender(app: FastAPI) -> FakeEmailSender:
 async def register(
     client: AsyncClient, email: str = "owner@example.com", password: str = PASSWORD
 ) -> Response:
-    return await client.post("/api/auth/register", json={"email": email, "password": password})
+    return await client.post(
+        "/api/auth/register", json={"email": email, "password": password, **TERMS}
+    )
 
 
 async def user_count(session: AsyncSession) -> int:
@@ -105,3 +108,60 @@ async def test_bad_tokens_are_rejected(client: AsyncClient, make_token: Callable
 
     assert response.status_code == 400
     assert response.json()["error"]["code"] == "invalid_token"
+
+
+async def test_registering_stores_the_accepted_terms(
+    client: AsyncClient, sender: FakeEmailSender, db_session: AsyncSession
+) -> None:
+    await register(client)
+
+    user = await db_session.scalar(select(User))
+    assert user is not None
+    assert user.terms_version == "2026-12"
+    assert user.terms_accepted_at is not None
+
+
+@pytest.mark.parametrize("terms", [{}, {"accepted_terms": False}], ids=["missing", "false"])
+async def test_terms_must_be_accepted(
+    client: AsyncClient,
+    sender: FakeEmailSender,
+    db_session: AsyncSession,
+    terms: dict[str, bool],
+) -> None:
+    response = await client.post(
+        "/api/auth/register",
+        json={
+            "email": "owner@example.com",
+            "password": PASSWORD,
+            "terms_version": "2026-12",
+            **terms,
+        },
+    )
+
+    assert response.status_code == 422
+    assert response.json()["error"]["code"] == "validation_error"
+    assert "accepted_terms" in response.json()["error"]["fields"]
+    assert await user_count(db_session) == 0
+
+
+async def test_registering_an_existing_email_keeps_its_terms(
+    client: AsyncClient, sender: FakeEmailSender, db_session: AsyncSession
+) -> None:
+    await register(client)
+    user = await db_session.scalar(select(User))
+    assert user is not None
+    accepted_at = user.terms_accepted_at
+
+    response = await client.post(
+        "/api/auth/register",
+        json={
+            "email": "owner@example.com",
+            "password": PASSWORD,
+            "accepted_terms": True,
+            "terms_version": "other",
+        },
+    )
+
+    assert response.status_code == 202
+    await db_session.refresh(user)
+    assert (user.terms_version, user.terms_accepted_at) == ("2026-12", accepted_at)

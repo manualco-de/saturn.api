@@ -16,6 +16,8 @@ class User(Base):
     password_hash: Mapped[str] = mapped_column(Text)
     is_email_verified: Mapped[bool] = mapped_column(Boolean, server_default=text("false"))
     is_admin: Mapped[bool] = mapped_column(Boolean, server_default=text("false"))
+    terms_accepted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    terms_version: Mapped[str | None] = mapped_column(Text)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), onupdate=func.now()
