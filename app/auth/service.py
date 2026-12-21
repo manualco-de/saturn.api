@@ -5,7 +5,16 @@ from sqlalchemy import select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.auth.emails import VERIFY_EMAIL_PURPOSE, existing_account_email, verification_email
+from app.auth.emails import (
+    PASSWORD_FINGERPRINT_CLAIM,
+    RESET_PASSWORD_PURPOSE,
+    VERIFY_EMAIL_PURPOSE,
+    existing_account_email,
+    password_changed_email,
+    password_fingerprint,
+    password_reset_email,
+    verification_email,
+)
 from app.auth.models import RefreshToken, User
 from app.core.config import get_settings
 from app.core.email import EmailSender
@@ -16,6 +25,7 @@ from app.core.security import (
     hash_password,
     hash_token,
     new_refresh_token,
+    read_signed_claims,
     read_signed_token,
     verify_password,
 )
@@ -64,6 +74,45 @@ async def verify_email(session: AsyncSession, token: str) -> None:
         raise AppError(400, "invalid_token", "The link is invalid or has expired.") from error
     await session.execute(update(User).where(User.email == email).values(is_email_verified=True))
     await session.commit()
+
+
+async def request_password_reset(session: AsyncSession, sender: EmailSender, email: str) -> None:
+    """Never reveals whether the email has an account."""
+    user = await session.scalar(select(User).where(User.email == email))
+    if user is not None:
+        await sender.send(password_reset_email(user))
+
+
+async def reset_password(
+    session: AsyncSession, sender: EmailSender, token: str, new_password: str
+) -> None:
+    user = await _user_for_reset_token(session, token)
+    user.password_hash = hash_password(new_password)
+    user.is_email_verified = True
+    await session.execute(
+        update(RefreshToken)
+        .where(RefreshToken.user_id == user.id, RefreshToken.revoked_at.is_(None))
+        .values(revoked_at=datetime.now(UTC))
+    )
+    await session.commit()
+    await sender.send(password_changed_email(user.email))
+
+
+async def _user_for_reset_token(session: AsyncSession, token: str) -> User:
+    try:
+        claims = read_signed_claims(token, RESET_PASSWORD_PURPOSE)
+    except InvalidTokenError as error:
+        raise _invalid_reset_token() from error
+    user = await session.scalar(select(User).where(User.email == str(claims["sub"])))
+    if user is None or claims.get(PASSWORD_FINGERPRINT_CLAIM) != password_fingerprint(
+        user.password_hash
+    ):
+        raise _invalid_reset_token()
+    return user
+
+
+def _invalid_reset_token() -> AppError:
+    return AppError(400, "invalid_token", "The link is invalid or has expired.")
 
 
 async def authenticate(session: AsyncSession, email: str, password: str) -> User:
