@@ -16,6 +16,10 @@ class VerifyEmailRequest(BaseModel):
     token: str
 
 
+class EmailRequest(BaseModel):
+    email: EmailStr
+
+
 class StatusResponse(BaseModel):
     status: str
 

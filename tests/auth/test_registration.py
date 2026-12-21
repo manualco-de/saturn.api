@@ -3,26 +3,17 @@ from collections.abc import Callable
 from datetime import timedelta
 
 import pytest
-from fastapi import FastAPI
 from httpx import AsyncClient, Response
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.auth.emails import VERIFY_EMAIL_PURPOSE
 from app.auth.models import User
-from app.core.email import get_email_sender
 from app.core.security import create_signed_token, read_signed_token
 from tests.fakes.email import FakeEmailSender
 
 PASSWORD = "a-long-enough-password"
 TERMS = {"accepted_terms": True, "terms_version": "2026-12"}
-
-
-@pytest.fixture
-def sender(app: FastAPI) -> FakeEmailSender:
-    fake = FakeEmailSender()
-    app.dependency_overrides[get_email_sender] = lambda: fake
-    return fake
 
 
 async def register(
