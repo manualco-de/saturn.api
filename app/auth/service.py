@@ -50,6 +50,13 @@ async def register(
         await sender.send(verification_email(email))
 
 
+async def resend_verification(session: AsyncSession, sender: EmailSender, email: str) -> None:
+    """Never reveals whether the email has an account or is already verified."""
+    user = await session.scalar(select(User).where(User.email == email))
+    if user is not None and not user.is_email_verified:
+        await sender.send(verification_email(email))
+
+
 async def verify_email(session: AsyncSession, token: str) -> None:
     try:
         email = read_signed_token(token, VERIFY_EMAIL_PURPOSE)

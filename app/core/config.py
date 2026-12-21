@@ -45,6 +45,9 @@ class Settings(BaseSettings):
     login_window_seconds: int = 15 * 60
     register_ip_limit: int = 5
     register_window_seconds: int = 60 * 60
+    email_request_ip_limit: int = 10
+    email_request_address_limit: int = 3
+    email_request_window_seconds: int = 60 * 60
     free_scans_per_month: int | None = None
 
     @model_validator(mode="after")

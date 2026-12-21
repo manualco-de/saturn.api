@@ -1,6 +1,6 @@
 from fastapi import Request
 
-from app.auth.schemas import LoginRequest
+from app.auth.schemas import EmailRequest, LoginRequest
 from app.core.config import get_settings
 from app.core.rate_limit import client_ip, enforce_limit, limit_by_ip
 
@@ -27,4 +27,23 @@ def limit_login(request: Request, body: LoginRequest) -> None:
         f"{ip}|{body.email.lower()}",
         settings.login_pair_limit,
         settings.login_window_seconds,
+    )
+
+
+def limit_email_request(request: Request, body: EmailRequest) -> None:
+    """Counted whether or not the address has an account, so the limit reveals nothing."""
+    settings = get_settings()
+    enforce_limit(
+        request,
+        "email-request-ip",
+        client_ip(request),
+        settings.email_request_ip_limit,
+        settings.email_request_window_seconds,
+    )
+    enforce_limit(
+        request,
+        "email-request-address",
+        body.email.lower(),
+        settings.email_request_address_limit,
+        settings.email_request_window_seconds,
     )
