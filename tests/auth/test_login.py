@@ -54,11 +54,29 @@ async def test_login_returns_the_user_and_sets_both_cookies(
         header = cookies[name]
         assert f"Path={path}" in header
         assert "HttpOnly" in header
-        assert "Secure" in header
         assert "SameSite=lax" in header
     token = await db_session.scalar(select(RefreshToken))
     assert token is not None
     assert token.user_id == user.id
+
+
+@pytest.mark.parametrize("cookie_secure", [True, False])
+async def test_secure_flag_follows_the_cookie_secure_setting(
+    client: AsyncClient,
+    db_session: AsyncSession,
+    monkeypatch: pytest.MonkeyPatch,
+    cookie_secure: bool,
+) -> None:
+    monkeypatch.setenv("COOKIE_SECURE", str(cookie_secure).lower())
+    get_settings.cache_clear()
+    await make_user(db_session)
+
+    response = await login(client)
+
+    headers = response.headers.get_list("set-cookie")
+    assert len(headers) == 2
+    for header in headers:
+        assert ("Secure" in header.split("; ")) is cookie_secure
 
 
 async def test_wrong_password_and_unknown_email_look_identical(
