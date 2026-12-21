@@ -14,7 +14,15 @@ from app.reporting.summary import CATEGORY_LABELS, build_summary
 from app.scans import queue
 from app.scans.enums import Grade, ScanStatus
 from app.scans.models import Finding, Scan
-from app.scans.schemas import CategoryScore, FindingOut, Report, ScanDetail, ScanSummary, SummaryOut
+from app.scans.schemas import (
+    CategoryScore,
+    FindingOut,
+    Report,
+    ScanDetail,
+    ScanQuota,
+    ScanSummary,
+    SummaryOut,
+)
 from app.targets.models import Target
 
 ACTIVE_STATUSES = (ScanStatus.QUEUED, ScanStatus.RUNNING)
@@ -35,11 +43,26 @@ async def _ensure_can_start(session: AsyncSession, user: User, target: Target) -
         raise AppError(429, "monthly_limit_reached", "You have used all your scans this month.")
 
 
+def month_bounds(now: datetime) -> tuple[datetime, datetime]:
+    """The first instant of the UTC month containing `now`, and of the month after it."""
+    start = now.astimezone(UTC).replace(day=1, hour=0, minute=0, second=0, microsecond=0)
+    if start.month == 12:
+        return start, start.replace(year=start.year + 1, month=1)
+    return start, start.replace(month=start.month + 1)
+
+
 async def _scans_this_month(session: AsyncSession, user: User) -> int:
-    now = datetime.now(UTC)
-    month_start = now.replace(day=1, hour=0, minute=0, second=0, microsecond=0)
+    month_start, _ = month_bounds(datetime.now(UTC))
     counted = _user_scans(user).where(Scan.created_at >= month_start).subquery()
     return await session.scalar(select(func.count()).select_from(counted)) or 0
+
+
+async def get_quota(session: AsyncSession, user: User) -> ScanQuota:
+    limit = get_settings().free_scans_per_month
+    used = await _scans_this_month(session, user)
+    _, resets_at = month_bounds(datetime.now(UTC))
+    remaining = None if limit is None else max(limit - used, 0)
+    return ScanQuota(limit=limit, used=used, remaining=remaining, resets_at=resets_at)
 
 
 async def start_scan(session: AsyncSession, user: User, target: Target) -> Scan:
