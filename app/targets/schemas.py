@@ -1,11 +1,13 @@
 import uuid
 from datetime import datetime
+from typing import Literal
 
 from pydantic import BaseModel
 
 
 class CreateTargetRequest(BaseModel):
     hostname: str
+    authority_confirmed: Literal[True]
 
 
 class VerificationRecord(BaseModel):

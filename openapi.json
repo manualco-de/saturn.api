@@ -1208,11 +1208,17 @@
           "hostname": {
             "type": "string",
             "title": "Hostname"
+          },
+          "authority_confirmed": {
+            "type": "boolean",
+            "const": true,
+            "title": "Authority Confirmed"
           }
         },
         "type": "object",
         "required": [
-          "hostname"
+          "hostname",
+          "authority_confirmed"
         ],
         "title": "CreateTargetRequest"
       },
