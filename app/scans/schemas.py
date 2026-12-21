@@ -19,6 +19,13 @@ class ScanSummary(BaseModel):
     finished_at: datetime | None
 
 
+class ScanQuota(BaseModel):
+    limit: int | None
+    used: int
+    remaining: int | None
+    resets_at: datetime
+
+
 class CategoryScore(BaseModel):
     category: Category
     label: str

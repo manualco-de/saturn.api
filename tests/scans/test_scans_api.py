@@ -10,6 +10,7 @@ from app.auth.models import User
 from app.core.config import get_settings
 from app.scans.enums import JobStatus, ScanStatus
 from app.scans.models import Finding, Scan, ScanJob
+from app.scans.service import month_bounds
 from app.targets.models import Target
 from tests.auth.test_login import access_cookie
 from tests.targets.test_targets_api import make_user
@@ -384,6 +385,7 @@ async def test_completed_scan_without_findings_has_an_empty_combined_prompt(
         ("POST", "/api/targets/{id}/scans"),
         ("GET", "/api/targets/{id}/scans"),
         ("GET", "/api/scans/{id}"),
+        ("GET", "/api/scan-quota"),
     ],
 )
 async def test_routes_require_a_session(client: AsyncClient, method: str, path: str) -> None:
@@ -391,3 +393,88 @@ async def test_routes_require_a_session(client: AsyncClient, method: str, path: 
 
     assert response.status_code == 401
     assert response.json()["error"]["code"] == "not_authenticated"
+
+
+async def get_quota(client: AsyncClient, user: User):  # type: ignore[no-untyped-def]
+    return await client.get("/api/scan-quota", headers=access_cookie(user))
+
+
+async def test_quota_without_a_limit_has_null_limit_and_remaining(
+    client: AsyncClient, db_session: AsyncSession, owner: User
+) -> None:
+    target = await add_target(db_session, owner)
+    await add_scan(db_session, target)
+
+    body = (await get_quota(client, owner)).json()
+
+    assert (body["limit"], body["used"], body["remaining"]) == (None, 1, None)
+
+
+async def test_quota_reports_remaining_scans(
+    client: AsyncClient,
+    db_session: AsyncSession,
+    owner: User,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv("FREE_SCANS_PER_MONTH", "5")
+    get_settings.cache_clear()
+    target = await add_target(db_session, owner)
+    await add_scan(db_session, target)
+    await add_scan(db_session, target)
+
+    body = (await get_quota(client, owner)).json()
+
+    assert (body["limit"], body["used"], body["remaining"]) == (5, 2, 3)
+
+
+async def test_quota_ignores_earlier_months_and_other_users_and_never_goes_negative(
+    client: AsyncClient,
+    db_session: AsyncSession,
+    owner: User,
+    other: User,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv("FREE_SCANS_PER_MONTH", "1")
+    get_settings.cache_clear()
+    target = await add_target(db_session, owner)
+    other_target = await add_target(db_session, other)
+    await add_scan(db_session, target, created_at=datetime.now(UTC) - timedelta(days=62))
+    await add_scan(db_session, other_target)
+    await add_scan(db_session, target)
+    await add_scan(db_session, target)
+
+    body = (await get_quota(client, owner)).json()
+
+    assert (body["used"], body["remaining"]) == (2, 0)
+
+
+async def test_quota_does_not_require_a_verified_email(
+    client: AsyncClient, db_session: AsyncSession
+) -> None:
+    user = await make_user(db_session, "unverified@example.com")
+
+    assert (await get_quota(client, user)).status_code == 200
+
+
+async def test_quota_resets_at_the_start_of_the_next_utc_month(
+    client: AsyncClient, owner: User
+) -> None:
+    resets_at = datetime.fromisoformat((await get_quota(client, owner)).json()["resets_at"])
+
+    assert resets_at == month_bounds(datetime.now(UTC))[1]
+
+
+@pytest.mark.parametrize(
+    ("now", "start", "next_start"),
+    [
+        ((2026, 12, 31), (2026, 12, 1), (2027, 1, 1)),
+        ((2026, 3, 15), (2026, 3, 1), (2026, 4, 1)),
+    ],
+)
+def test_month_bounds(
+    now: tuple[int, int, int], start: tuple[int, int, int], next_start: tuple[int, int, int]
+) -> None:
+    assert month_bounds(datetime(*now, 23, 59, tzinfo=UTC)) == (
+        datetime(*start, tzinfo=UTC),
+        datetime(*next_start, tzinfo=UTC),
+    )
