@@ -7,7 +7,7 @@ from app.core.config import get_settings
 ACCESS_COOKIE = "saturn_access"
 REFRESH_COOKIE = "saturn_refresh"
 ACCESS_COOKIE_PATH = "/api"
-REFRESH_COOKIE_PATH = "/api/auth/refresh"
+REFRESH_COOKIE_PATH = "/api/auth"
 
 
 def set_auth_cookies(response: Response, access_token: str, refresh_token: str) -> None:

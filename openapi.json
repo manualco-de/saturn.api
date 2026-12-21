@@ -201,7 +201,7 @@
         "operationId": "logout_api_auth_logout_post",
         "parameters": [
           {
-            "name": "saturn_access",
+            "name": "saturn_refresh",
             "in": "cookie",
             "required": false,
             "schema": {
@@ -213,7 +213,7 @@
                   "type": "null"
                 }
               ],
-              "title": "Saturn Access"
+              "title": "Saturn Refresh"
             }
           }
         ],

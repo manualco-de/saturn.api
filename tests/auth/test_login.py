@@ -50,7 +50,7 @@ async def test_login_returns_the_user_and_sets_both_cookies(
     assert response.json()["email"] == "owner@example.com"
     assert set(response.json()) == {"id", "email", "is_email_verified", "is_admin", "created_at"}
     cookies = {h.split("=", 1)[0]: h for h in response.headers.get_list("set-cookie")}
-    for name, path in ((ACCESS_COOKIE, "/api"), (REFRESH_COOKIE, "/api/auth/refresh")):
+    for name, path in ((ACCESS_COOKIE, "/api"), (REFRESH_COOKIE, "/api/auth")):
         header = cookies[name]
         assert f"Path={path}" in header
         assert "HttpOnly" in header
@@ -132,36 +132,51 @@ async def test_me_rejects_a_token_for_a_deleted_user(
     assert response.status_code == 401
 
 
-async def test_logout_revokes_only_the_sessions_family_and_clears_cookies(
+async def test_logout_revokes_only_the_tokens_family_and_clears_cookies(
     client: AsyncClient, db_session: AsyncSession
 ) -> None:
     user = await make_user(db_session)
     session_id, other_id = uuid.uuid4(), uuid.uuid4()
-    expires_at = datetime.now(UTC) + timedelta(days=1)
-    for family_id in (session_id, session_id, other_id):
-        db_session.add(
-            RefreshToken(
-                user_id=user.id,
-                family_id=family_id,
-                token_hash=uuid.uuid4().hex,
-                expires_at=expires_at,
-            )
-        )
-    await db_session.commit()
+    await add_refresh_token(db_session, user, "old-token", session_id, revoked=True)
+    await add_refresh_token(db_session, user, "session-token", session_id)
+    await add_refresh_token(db_session, user, "other-token", other_id)
 
-    response = await client.post("/api/auth/logout", headers=access_cookie(user, session_id))
+    response = await client.post("/api/auth/logout", headers=refresh_cookie("session-token"))
 
     assert response.status_code == 204
-    cleared = response.headers.get_list("set-cookie")
-    assert any(h.startswith(f"{ACCESS_COOKIE}=") and "Max-Age=0" in h for h in cleared)
-    assert any(h.startswith(f"{REFRESH_COOKIE}=") and "Max-Age=0" in h for h in cleared)
+    cleared = {h.split("=", 1)[0]: h for h in response.headers.get_list("set-cookie")}
+    for name, path in ((ACCESS_COOKIE, "/api"), (REFRESH_COOKIE, "/api/auth")):
+        assert "Max-Age=0" in cleared[name]
+        assert f"Path={path}" in cleared[name]
     tokens = (await db_session.scalars(select(RefreshToken))).all()
     for token in tokens:
         assert (token.revoked_at is not None) == (token.family_id == session_id)
 
 
-async def test_logout_without_a_session_still_returns_204(client: AsyncClient) -> None:
+async def test_logout_with_an_unusable_access_token_still_revokes_the_family(
+    client: AsyncClient, db_session: AsyncSession
+) -> None:
+    user = await make_user(db_session)
+    session_id = uuid.uuid4()
+    await add_refresh_token(db_session, user, "session-token", session_id)
+    unusable_access = create_access_token(user.id, session_id) + "tampered"
+    cookie = f"{ACCESS_COOKIE}={unusable_access}; {REFRESH_COOKIE}=session-token"
+
+    response = await client.post("/api/auth/logout", headers={"Cookie": cookie})
+    refreshed = await client.post("/api/auth/refresh", headers=refresh_cookie("session-token"))
+
+    assert response.status_code == 204
+    assert refreshed.status_code == 401
+
+
+async def test_logout_without_a_cookie_still_returns_204(client: AsyncClient) -> None:
     response = await client.post("/api/auth/logout")
+
+    assert response.status_code == 204
+
+
+async def test_logout_with_an_unknown_token_still_returns_204(client: AsyncClient) -> None:
+    response = await client.post("/api/auth/logout", headers=refresh_cookie("unknown-token"))
 
     assert response.status_code == 204
 
@@ -281,7 +296,7 @@ async def test_refresh_fails_after_logout(client: AsyncClient, db_session: Async
     session_id = uuid.uuid4()
     await add_refresh_token(db_session, user, "session-token", session_id)
 
-    await client.post("/api/auth/logout", headers=access_cookie(user, session_id))
+    await client.post("/api/auth/logout", headers=refresh_cookie("session-token"))
     response = await client.post("/api/auth/refresh", headers=refresh_cookie("session-token"))
 
     assert response.status_code == 401

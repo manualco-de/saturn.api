@@ -9,7 +9,7 @@ from app.auth.cookies import ACCESS_COOKIE
 from app.auth.models import User
 from app.core.database import get_session
 from app.core.errors import AppError
-from app.core.security import AccessClaims, InvalidTokenError, decode_access_token
+from app.core.security import InvalidTokenError, decode_access_token
 from app.scans.models import Scan
 from app.targets.models import Target
 
@@ -45,17 +45,6 @@ async def require_admin(user: Annotated[User, Depends(current_user)]) -> User:
     if not user.is_admin:
         raise AppError(403, "admin_required", "Only an admin can do this.")
     return user
-
-
-def optional_session_id(access_token: AccessCookie = None) -> uuid.UUID | None:
-    """The login session of the request, or None when there is no valid session."""
-    if access_token is None:
-        return None
-    try:
-        claims: AccessClaims = decode_access_token(access_token)
-    except InvalidTokenError:
-        return None
-    return claims.session_id
 
 
 async def get_owned_target(

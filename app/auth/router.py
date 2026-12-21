@@ -1,4 +1,3 @@
-import uuid
 from typing import Annotated
 
 from fastapi import APIRouter, Cookie, Depends, Response
@@ -16,7 +15,7 @@ from app.auth.schemas import (
     VerifyEmailRequest,
 )
 from app.core.database import get_session
-from app.core.deps import current_user, optional_session_id
+from app.core.deps import current_user
 from app.core.email import EmailSender, get_email_sender
 
 router = APIRouter(prefix="/auth", tags=["auth"])
@@ -57,10 +56,10 @@ async def refresh(
 
 @router.post("/logout", status_code=204)
 async def logout(
-    session: Session, session_id: Annotated[uuid.UUID | None, Depends(optional_session_id)]
+    session: Session, refresh_token: Annotated[str | None, Cookie(alias=REFRESH_COOKIE)] = None
 ) -> Response:
-    if session_id is not None:
-        await service.logout(session, session_id)
+    if refresh_token is not None:
+        await service.logout(session, refresh_token)
     response = Response(status_code=204)
     clear_auth_cookies(response)
     return response
