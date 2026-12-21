@@ -52,6 +52,12 @@ class FindingOut(BaseModel):
     evidence: list[dict[str, str]]
 
 
+class IncompleteCheck(BaseModel):
+    check_key: str
+    title: str
+    category: Category
+
+
 class Report(BaseModel):
     score: int
     grade: Grade
@@ -61,6 +67,7 @@ class Report(BaseModel):
     category_scores: list[CategoryScore]
     summary: SummaryOut
     findings: list[FindingOut]
+    incomplete_checks: list[IncompleteCheck]
     combined_fix_prompt: str
 
 
