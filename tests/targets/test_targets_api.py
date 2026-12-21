@@ -11,6 +11,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.auth.models import User
 from app.core.dns import get_dns_resolver
 from app.core.security import hash_password
+from app.scans.models import Scan
 from app.targets.models import Target
 from tests.auth.test_login import access_cookie
 from tests.fakes.dns import FakeDnsResolver
@@ -309,3 +310,58 @@ async def test_verify_another_users_target_is_not_found(
 
     assert response.status_code == 404
     assert response.json()["error"]["code"] == "target_not_found"
+
+
+async def add_scan(session: AsyncSession, target_id: str, created_at: datetime, score: int) -> Scan:
+    scan = Scan(
+        target_id=uuid.UUID(target_id),
+        tier="passive",
+        status="completed",
+        score=score,
+        grade="B",
+        created_at=created_at,
+    )
+    session.add(scan)
+    await session.commit()
+    return scan
+
+
+async def test_a_target_without_scans_has_no_latest_scan(client: AsyncClient, owner: User) -> None:
+    created = await add_target(client, owner)
+
+    response = await client.get(f"/api/targets/{created['id']}", headers=access_cookie(owner))
+
+    assert response.json()["latest_scan"] is None
+
+
+async def test_latest_scan_is_the_newest_one(
+    client: AsyncClient, db_session: AsyncSession, owner: User
+) -> None:
+    created = await add_target(client, owner)
+    await add_scan(db_session, created["id"], datetime(2026, 1, 1, tzinfo=UTC), 40)
+    newest = await add_scan(db_session, created["id"], datetime(2026, 3, 1, tzinfo=UTC), 84)
+    await add_scan(db_session, created["id"], datetime(2026, 2, 1, tzinfo=UTC), 60)
+
+    response = await client.get(f"/api/targets/{created['id']}", headers=access_cookie(owner))
+
+    assert response.json()["latest_scan"]["id"] == str(newest.id)
+    assert response.json()["latest_scan"]["score"] == 84
+
+
+async def test_list_returns_the_right_latest_scan_for_each_target(
+    client: AsyncClient, db_session: AsyncSession, owner: User
+) -> None:
+    first = await add_target(client, owner, "first.example.com")
+    second = await add_target(client, owner, "second.example.com")
+    third = await add_target(client, owner, "third.example.com")
+    await add_scan(db_session, first["id"], datetime(2026, 1, 1, tzinfo=UTC), 10)
+    await add_scan(db_session, first["id"], datetime(2026, 2, 1, tzinfo=UTC), 20)
+    await add_scan(db_session, second["id"], datetime(2026, 1, 1, tzinfo=UTC), 70)
+
+    response = await client.get("/api/targets", headers=access_cookie(owner))
+
+    scores = {item["hostname"]: item["latest_scan"] for item in response.json()}
+    assert scores["first.example.com"]["score"] == 20
+    assert scores["second.example.com"]["score"] == 70
+    assert scores["third.example.com"] is None
+    assert third["latest_scan"] is None

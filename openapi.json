@@ -1940,6 +1940,16 @@
           },
           "verification": {
             "$ref": "#/components/schemas/VerificationRecord"
+          },
+          "latest_scan": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ScanSummary"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "type": "object",
@@ -1949,7 +1959,8 @@
           "verified",
           "verified_at",
           "created_at",
-          "verification"
+          "verification",
+          "latest_scan"
         ],
         "title": "TargetResponse"
       },
