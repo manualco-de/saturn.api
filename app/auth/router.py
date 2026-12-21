@@ -6,11 +6,17 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.auth import service
 from app.auth.cookies import REFRESH_COOKIE, clear_auth_cookies, set_auth_cookies
 from app.auth.models import User
-from app.auth.rate_limits import limit_email_request, limit_login, limit_registration
+from app.auth.rate_limits import (
+    limit_email_request,
+    limit_login,
+    limit_password_reset,
+    limit_registration,
+)
 from app.auth.schemas import (
     EmailRequest,
     LoginRequest,
     RegisterRequest,
+    ResetPasswordRequest,
     StatusResponse,
     UserResponse,
     VerifyEmailRequest,
@@ -43,6 +49,20 @@ async def resend_verification(
 async def verify_email(body: VerifyEmailRequest, session: Session) -> StatusResponse:
     await service.verify_email(session, body.token)
     return StatusResponse(status="verified")
+
+
+@router.post("/forgot-password", status_code=202, dependencies=[Depends(limit_email_request)])
+async def forgot_password(body: EmailRequest, session: Session, sender: Sender) -> StatusResponse:
+    await service.request_password_reset(session, sender, body.email)
+    return StatusResponse(status="reset_sent")
+
+
+@router.post("/reset-password", dependencies=[Depends(limit_password_reset)])
+async def reset_password(
+    body: ResetPasswordRequest, session: Session, sender: Sender
+) -> StatusResponse:
+    await service.reset_password(session, sender, body.token, body.password)
+    return StatusResponse(status="password_reset")
 
 
 @router.post("/login", dependencies=[Depends(limit_login)])

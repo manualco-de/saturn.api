@@ -27,6 +27,7 @@ __all__ = [
     "hash_token",
     "new_refresh_token",
     "password_needs_rehash",
+    "read_signed_claims",
     "read_signed_token",
     "verify_password",
 ]
@@ -92,12 +93,18 @@ def new_refresh_token() -> tuple[str, str]:
     return raw_token, hash_token(raw_token)
 
 
-def create_signed_token(purpose: str, subject: str, max_age: timedelta) -> str:
-    return _encode({"sub": subject, "purpose": purpose}, max_age)
+def create_signed_token(
+    purpose: str, subject: str, max_age: timedelta, extra_claims: Mapping[str, str] | None = None
+) -> str:
+    return _encode({**(extra_claims or {}), "sub": subject, "purpose": purpose}, max_age)
 
 
-def read_signed_token(token: str, purpose: str) -> str:
+def read_signed_claims(token: str, purpose: str) -> dict[str, object]:
     claims = _decode(token)
     if claims.get("purpose") != purpose or "sub" not in claims:
         raise InvalidTokenError("Wrong token purpose")
-    return str(claims["sub"])
+    return claims
+
+
+def read_signed_token(token: str, purpose: str) -> str:
+    return str(read_signed_claims(token, purpose)["sub"])

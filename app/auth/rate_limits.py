@@ -10,6 +10,12 @@ limit_registration = limit_by_ip(
     window_seconds=lambda: get_settings().register_window_seconds,
 )
 
+limit_password_reset = limit_by_ip(
+    "reset-ip",
+    limit=lambda: get_settings().reset_ip_limit,
+    window_seconds=lambda: get_settings().reset_window_seconds,
+)
+
 
 def limit_login(request: Request, body: LoginRequest) -> None:
     settings = get_settings()

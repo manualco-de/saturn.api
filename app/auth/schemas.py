@@ -20,6 +20,11 @@ class EmailRequest(BaseModel):
     email: EmailStr
 
 
+class ResetPasswordRequest(BaseModel):
+    token: str
+    password: str = Field(min_length=12, max_length=128)
+
+
 class StatusResponse(BaseModel):
     status: str
 

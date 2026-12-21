@@ -48,6 +48,9 @@ class Settings(BaseSettings):
     email_request_ip_limit: int = 10
     email_request_address_limit: int = 3
     email_request_window_seconds: int = 60 * 60
+    password_reset_token_minutes: int = 60
+    reset_ip_limit: int = 10
+    reset_window_seconds: int = 60 * 60
     free_scans_per_month: int | None = None
 
     @model_validator(mode="after")
