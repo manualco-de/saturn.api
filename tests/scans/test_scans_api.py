@@ -3,7 +3,7 @@ from datetime import UTC, datetime, timedelta
 
 import pytest
 from httpx import AsyncClient
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.auth.models import User
@@ -194,6 +194,23 @@ async def test_monthly_limit_ignores_scans_from_earlier_months(
     await add_scan(db_session, target, created_at=datetime.now(UTC) - timedelta(days=62))
 
     assert (await start(client, owner, target)).status_code == 201
+
+
+async def test_a_scan_on_a_blocked_hostname_conflicts_and_queues_nothing(
+    client: AsyncClient,
+    db_session: AsyncSession,
+    owner: User,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv("BLOCKED_HOSTNAMES", '["example.com"]')
+    get_settings.cache_clear()
+    target = await add_target(db_session, owner)
+
+    response = await start(client, owner, target)
+
+    assert response.status_code == 409
+    assert response.json()["error"]["code"] == "hostname_blocked"
+    assert await db_session.scalar(select(func.count()).select_from(ScanJob)) == 0
 
 
 async def test_history_lists_newest_first(

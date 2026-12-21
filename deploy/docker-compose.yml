@@ -12,6 +12,7 @@ x-api-environment: &api-environment
   SMTP_USERNAME: ${SMTP_USERNAME:-}
   SMTP_PASSWORD: ${SMTP_PASSWORD:-}
   SMTP_FROM: ${SMTP_FROM:?set SMTP_FROM}
+  BLOCKED_HOSTNAMES: ${BLOCKED_HOSTNAMES:-[]}
 
 services:
   caddy:

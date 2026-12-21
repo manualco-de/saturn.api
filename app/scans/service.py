@@ -24,6 +24,7 @@ from app.scans.schemas import (
     ScanSummary,
     SummaryOut,
 )
+from app.targets.blocklist import BLOCKED_MESSAGE, is_blocked
 from app.targets.models import Target
 
 ACTIVE_STATUSES = (ScanStatus.QUEUED, ScanStatus.RUNNING)
@@ -36,6 +37,8 @@ def _user_scans(user: User) -> Select[Scan]:
 async def _ensure_can_start(session: AsyncSession, user: User, target: Target) -> None:
     if target.verified_at is None:
         raise AppError(409, "target_not_verified", "Verify this target before scanning it.")
+    if is_blocked(target.hostname, get_settings().blocked_hostnames):
+        raise AppError(409, "hostname_blocked", BLOCKED_MESSAGE)
     active = _user_scans(user).where(Scan.status.in_(ACTIVE_STATUSES)).exists()
     if await session.scalar(select(active)):
         raise AppError(409, "scan_in_progress", "Wait for your current scan to finish.")

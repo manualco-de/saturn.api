@@ -8,9 +8,11 @@ from sqlalchemy.dialects.postgresql import distinct_on
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.config import get_settings
 from app.core.errors import AppError
 from app.scans.models import Scan
 from app.scans.service import to_summary
+from app.targets.blocklist import BLOCKED_MESSAGE, is_blocked
 from app.targets.hostnames import InvalidHostnameError, normalise_hostname
 from app.targets.models import Target
 from app.targets.schemas import TargetResponse, VerificationRecord
@@ -66,6 +68,8 @@ async def create_target(session: AsyncSession, user_id: uuid.UUID, raw_hostname:
         raise AppError(
             422, "invalid_hostname", "The hostname is not valid.", {"hostname": str(error)}
         ) from error
+    if is_blocked(hostname, get_settings().blocked_hostnames):
+        raise AppError(422, "hostname_blocked", BLOCKED_MESSAGE, {"hostname": BLOCKED_MESSAGE})
     target = Target(
         user_id=user_id,
         hostname=hostname,

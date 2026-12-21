@@ -9,6 +9,7 @@ from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.auth.models import User
+from app.core.config import get_settings
 from app.core.dns import get_dns_resolver
 from app.core.security import hash_password
 from app.scans.models import Scan
@@ -365,3 +366,25 @@ async def test_list_returns_the_right_latest_scan_for_each_target(
     assert scores["second.example.com"]["score"] == 70
     assert scores["third.example.com"] is None
     assert third["latest_scan"] is None
+
+
+async def test_adding_a_blocked_hostname_is_rejected_and_creates_no_target(
+    client: AsyncClient,
+    db_session: AsyncSession,
+    owner: User,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv("BLOCKED_HOSTNAMES", '["example.org"]')
+    get_settings.cache_clear()
+
+    response = await client.post(
+        "/api/targets",
+        json={"hostname": "Shop.Example.org", "authority_confirmed": True},
+        headers=access_cookie(owner),
+    )
+
+    assert response.status_code == 422
+    error = response.json()["error"]
+    assert error["code"] == "hostname_blocked"
+    assert error["fields"]["hostname"] == "This hostname cannot be scanned with Saturn."
+    assert await db_session.scalar(select(func.count()).select_from(Target)) == 0
