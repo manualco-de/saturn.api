@@ -14,6 +14,7 @@ class EmailMessage(BaseModel):
     to: str
     subject: str
     body: str
+    reply_to: str | None = None
 
 
 class EmailSender(Protocol):
@@ -32,6 +33,8 @@ class SmtpEmailSender:
         mime["From"] = settings.smtp_from
         mime["To"] = message.to
         mime["Subject"] = message.subject
+        if message.reply_to:
+            mime["Reply-To"] = message.reply_to
         mime.set_content(message.body)
         await aiosmtplib.send(
             mime,

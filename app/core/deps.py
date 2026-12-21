@@ -20,19 +20,29 @@ def _not_authenticated() -> AppError:
     return AppError(401, "not_authenticated", "You are not signed in.")
 
 
+async def _user_from_cookie(session: AsyncSession, access_token: str | None) -> User | None:
+    if access_token is None:
+        return None
+    try:
+        claims = decode_access_token(access_token)
+    except InvalidTokenError:
+        return None
+    return await session.get(User, claims.user_id)
+
+
 async def current_user(
     session: Annotated[AsyncSession, Depends(get_session)], access_token: AccessCookie = None
 ) -> User:
-    if access_token is None:
-        raise _not_authenticated()
-    try:
-        claims = decode_access_token(access_token)
-    except InvalidTokenError as error:
-        raise _not_authenticated() from error
-    user = await session.get(User, claims.user_id)
+    user = await _user_from_cookie(session, access_token)
     if user is None:
         raise _not_authenticated()
     return user
+
+
+async def optional_user(
+    session: Annotated[AsyncSession, Depends(get_session)], access_token: AccessCookie = None
+) -> User | None:
+    return await _user_from_cookie(session, access_token)
 
 
 async def current_verified_user(user: Annotated[User, Depends(current_user)]) -> User:

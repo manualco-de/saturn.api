@@ -6,6 +6,7 @@ from app.core import health
 from app.core.config import get_settings
 from app.core.csrf import CsrfMiddleware
 from app.core.errors import register_error_handlers
+from app.enquiries import router as enquiries_router
 from app.scans import router as scans_router
 from app.targets import router as targets_router
 
@@ -27,5 +28,6 @@ def create_app() -> FastAPI:
     api_router.include_router(targets_router.router)
     api_router.include_router(scans_router.router)
     api_router.include_router(checks_router.router)
+    api_router.include_router(enquiries_router.router)
     app.include_router(api_router)
     return app

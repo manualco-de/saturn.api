@@ -51,6 +51,9 @@ class Settings(BaseSettings):
     password_reset_token_minutes: int = 60
     reset_ip_limit: int = 10
     reset_window_seconds: int = 60 * 60
+    enquiries_email: str = ""
+    enquiry_ip_limit: int = 5
+    enquiry_window_seconds: int = 60 * 60
     free_scans_per_month: int | None = None
 
     @model_validator(mode="after")
