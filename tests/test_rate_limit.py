@@ -75,13 +75,23 @@ async def test_the_6th_registration_from_one_ip_is_refused(client: AsyncClient) 
     for number in range(5):
         response = await client.post(
             "/api/auth/register",
-            json={"email": f"user{number}@example.com", "password": "a-long-enough-password"},
+            json={
+                "email": f"user{number}@example.com",
+                "password": "a-long-enough-password",
+                "accepted_terms": True,
+                "terms_version": "2026-12",
+            },
         )
         assert response.status_code == 202
 
     response = await client.post(
         "/api/auth/register",
-        json={"email": "user6@example.com", "password": "a-long-enough-password"},
+        json={
+            "email": "user6@example.com",
+            "password": "a-long-enough-password",
+            "accepted_terms": True,
+            "terms_version": "2026-12",
+        },
     )
 
     assert response.status_code == 429
