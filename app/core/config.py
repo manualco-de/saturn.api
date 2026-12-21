@@ -55,6 +55,7 @@ class Settings(BaseSettings):
     enquiry_ip_limit: int = 5
     enquiry_window_seconds: int = 60 * 60
     free_scans_per_month: int | None = None
+    blocked_hostnames: list[str] = []
 
     @model_validator(mode="after")
     def require_secret_key_outside_tests(self) -> Self:
