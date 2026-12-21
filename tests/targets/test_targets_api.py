@@ -5,6 +5,7 @@ from datetime import UTC, datetime
 import pytest
 from fastapi import FastAPI
 from httpx import AsyncClient, Response
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.auth.models import User
@@ -34,7 +35,9 @@ async def other(db_session: AsyncSession) -> User:
 
 async def add_target(client: AsyncClient, user: User, hostname: str = "example.com") -> dict:  # type: ignore[type-arg]
     response = await client.post(
-        "/api/targets", json={"hostname": hostname}, headers=access_cookie(user)
+        "/api/targets",
+        json={"hostname": hostname, "authority_confirmed": True},
+        headers=access_cookie(user),
     )
     assert response.status_code == 201
     return response.json()  # type: ignore[no-any-return]
@@ -44,7 +47,9 @@ async def test_create_returns_the_target_with_its_verification_record(
     client: AsyncClient, owner: User
 ) -> None:
     response = await client.post(
-        "/api/targets", json={"hostname": "HTTPS://WWW.Example.com/x"}, headers=access_cookie(owner)
+        "/api/targets",
+        json={"hostname": "HTTPS://WWW.Example.com/x", "authority_confirmed": True},
+        headers=access_cookie(owner),
     )
 
     assert response.status_code == 201
@@ -61,7 +66,9 @@ async def test_adding_the_same_hostname_twice_conflicts(client: AsyncClient, own
     await add_target(client, owner)
 
     response = await client.post(
-        "/api/targets", json={"hostname": "Example.com"}, headers=access_cookie(owner)
+        "/api/targets",
+        json={"hostname": "Example.com", "authority_confirmed": True},
+        headers=access_cookie(owner),
     )
 
     assert response.status_code == 409
@@ -82,13 +89,46 @@ async def test_invalid_hostname_is_rejected_on_the_hostname_field(
     client: AsyncClient, owner: User
 ) -> None:
     response = await client.post(
-        "/api/targets", json={"hostname": "localhost"}, headers=access_cookie(owner)
+        "/api/targets",
+        json={"hostname": "localhost", "authority_confirmed": True},
+        headers=access_cookie(owner),
     )
 
     assert response.status_code == 422
     error = response.json()["error"]
     assert error["code"] == "invalid_hostname"
     assert "hostname" in error["fields"]
+
+
+async def test_create_stores_the_authority_confirmation_time(
+    client: AsyncClient, db_session: AsyncSession, owner: User
+) -> None:
+    created = await add_target(client, owner)
+
+    target = await db_session.get(Target, uuid.UUID(created["id"]))
+
+    assert target is not None
+    assert target.authority_confirmed_at is not None
+
+
+@pytest.mark.parametrize("body_extra", [{}, {"authority_confirmed": False}])
+async def test_create_without_authority_confirmation_is_rejected(
+    client: AsyncClient,
+    db_session: AsyncSession,
+    owner: User,
+    body_extra: dict,  # type: ignore[type-arg]
+) -> None:
+    response = await client.post(
+        "/api/targets",
+        json={"hostname": "example.com", **body_extra},
+        headers=access_cookie(owner),
+    )
+
+    assert response.status_code == 422
+    error = response.json()["error"]
+    assert error["code"] == "validation_error"
+    assert "authority_confirmed" in error["fields"]
+    assert await db_session.scalar(select(func.count()).select_from(Target)) == 0
 
 
 async def test_list_is_newest_first_and_only_shows_own_targets(

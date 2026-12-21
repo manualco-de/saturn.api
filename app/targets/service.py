@@ -40,7 +40,10 @@ async def create_target(session: AsyncSession, user_id: uuid.UUID, raw_hostname:
             422, "invalid_hostname", "The hostname is not valid.", {"hostname": str(error)}
         ) from error
     target = Target(
-        user_id=user_id, hostname=hostname, verification_token=secrets.token_urlsafe(24)
+        user_id=user_id,
+        hostname=hostname,
+        verification_token=secrets.token_urlsafe(24),
+        authority_confirmed_at=datetime.now(UTC),
     )
     session.add(target)
     try:
