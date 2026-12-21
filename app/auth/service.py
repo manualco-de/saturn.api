@@ -104,9 +104,14 @@ async def refresh(session: AsyncSession, raw_refresh_token: str) -> tuple[str, s
     return create_access_token(token.user_id, token.family_id), new_raw_token
 
 
-async def logout(session: AsyncSession, session_id: uuid.UUID) -> None:
-    await _revoke_family(session, session_id)
-    await session.commit()
+async def logout(session: AsyncSession, raw_refresh_token: str) -> None:
+    """Revoke the token's whole family. An unknown token is ignored: logout always succeeds."""
+    token = await session.scalar(
+        select(RefreshToken).where(RefreshToken.token_hash == hash_token(raw_refresh_token))
+    )
+    if token is not None:
+        await _revoke_family(session, token.family_id)
+        await session.commit()
 
 
 async def _revoke_family(session: AsyncSession, family_id: uuid.UUID) -> None:
