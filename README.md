@@ -22,12 +22,12 @@ make install
 | `make test` | `pytest` |
 | `make check` | lint, types and test |
 | `make run` | Run the API with reload |
-| `make openapi` | Write `openapi.json` |
+| `make openapi` | Write `openapi.json` (runs with `ENVIRONMENT=test`, so no secrets are needed) |
 | `make db-up` | Start PostgreSQL 17 (`compose.dev.yml`) |
 | `make migrate` | Apply migrations (`alembic upgrade head`) |
 | `make revision m="message"` | Autogenerate a migration |
 
-`openapi.json` is committed; a test fails when it is out of date.
+`openapi.json` is committed; a test fails when it is out of date. `make openapi` writes to `openapi.json.tmp` and moves it over `openapi.json` only if the generator succeeds, so a failure leaves the file unchanged.
 
 ## Database
 
