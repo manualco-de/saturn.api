@@ -25,8 +25,11 @@ run:
 worker:
 	python worker.py
 
+# Runs with ENVIRONMENT=test so no secrets are needed. Writes to a temporary file
+# and moves it over openapi.json only on success, so a failure never empties it.
 openapi:
-	python -m app.openapi > openapi.json
+	ENVIRONMENT=test python -m app.openapi > openapi.json.tmp || { rm -f openapi.json.tmp; exit 1; }
+	mv openapi.json.tmp openapi.json
 
 db-up:
 	docker compose -f compose.dev.yml up -d
