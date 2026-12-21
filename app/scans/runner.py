@@ -32,6 +32,11 @@ class _Completed(NamedTuple):
     evidence: list[Evidence]
 
 
+class _Outcome(NamedTuple):
+    completed: list[_Completed]
+    incomplete: list[LoadedCheck]
+
+
 class _Scored(NamedTuple):
     severity: Severity
     category: Category
@@ -68,16 +73,16 @@ async def run_scan(
         context = ScanContext(
             hostname=target.hostname, pinned_ip=pinned_ip, client=client, resolver=resolver
         )
-        completed = await _run_checks(checks, context, settings)
+        outcome = await _run_checks(checks, context, settings)
 
-    _record_results(session, scan, completed, context)
+    _record_results(session, scan, outcome, context)
     await _finish(session, scan, ScanStatus.COMPLETED)
 
 
 async def _run_checks(
     checks: list[LoadedCheck], context: ScanContext, settings: Settings
-) -> list[_Completed]:
-    """Run the checks, a few at a time. Anything unfinished when the total limit hits is dropped."""
+) -> _Outcome:
+    """Run the checks, a few at a time. Checks that raise or run out of time are incomplete."""
     slots = asyncio.Semaphore(settings.scan_check_concurrency)
     tasks = [
         asyncio.create_task(_run_check(loaded, context, slots, settings.check_timeout_seconds))
@@ -89,8 +94,15 @@ async def _run_checks(
     if unfinished:
         logger.warning("Scan time limit reached, %d checks did not finish", len(unfinished))
     await asyncio.gather(*unfinished, return_exceptions=True)
-    results = (task.result() for task in tasks if task not in unfinished)
-    return [result for result in results if result is not None]
+    completed: list[_Completed] = []
+    incomplete: list[LoadedCheck] = []
+    for loaded, task in zip(checks, tasks, strict=True):
+        result = None if task in unfinished else task.result()
+        if result is None:
+            incomplete.append(loaded)
+        else:
+            completed.append(result)
+    return _Outcome(completed, incomplete)
 
 
 async def _run_check(
@@ -107,8 +119,9 @@ async def _run_check(
 
 
 def _record_results(
-    session: AsyncSession, scan: Scan, completed: list[_Completed], context: ScanContext
+    session: AsyncSession, scan: Scan, outcome: _Outcome, context: ScanContext
 ) -> None:
+    completed = outcome.completed
     failed = [result for result in completed if result.evidence]
     for result in failed:
         session.add(_finding(scan, result, context))
@@ -118,6 +131,10 @@ def _record_results(
     )
     scan.checks_total = len(completed)
     scan.checks_passed = len(completed) - len(failed)
+    scan.incomplete_checks = [
+        {"check_key": loaded.key, "title": loaded.title, "category": loaded.category}
+        for loaded in outcome.incomplete
+    ]
     scan.score = score.score
     scan.grade = score.grade
     scan.category_scores = {

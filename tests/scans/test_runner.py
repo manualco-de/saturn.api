@@ -183,6 +183,55 @@ async def test_a_check_that_raises_is_skipped(
     assert scan.error is None
 
 
+async def test_checks_that_raise_or_time_out_are_recorded_as_incomplete(
+    db_session: AsyncSession, scan: Scan, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    async def explode() -> list[Evidence]:
+        raise RuntimeError("boom")
+
+    async def sleeps() -> list[Evidence]:
+        await asyncio.sleep(5)
+        return []
+
+    async def pass_() -> list[Evidence]:
+        return []
+
+    use_checks(
+        monkeypatch,
+        loaded("explodes", explode, category="tls"),
+        loaded("sleeps", sleeps),
+        loaded("passes", pass_),
+    )
+
+    await run(db_session, scan, check_timeout_seconds=0.05)
+
+    assert scan.status == ScanStatus.COMPLETED
+    assert scan.incomplete_checks == [
+        {"check_key": "explodes", "title": "explodes", "category": "tls"},
+        {"check_key": "sleeps", "title": "sleeps", "category": "headers"},
+    ]
+
+
+async def test_an_incomplete_check_does_not_change_the_score(
+    db_session: AsyncSession, scan: Scan, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    async def fail() -> list[Evidence]:
+        return [{"url": "https://example.com/"}]
+
+    async def explode() -> list[Evidence]:
+        raise RuntimeError("boom")
+
+    use_checks(monkeypatch, loaded("fails", fail))
+    await run(db_session, scan)
+    baseline = (scan.score, scan.grade, scan.category_scores, scan.checks_total)
+
+    use_checks(monkeypatch, loaded("fails", fail), loaded("explodes", explode))
+    await run(db_session, scan)
+
+    assert (scan.score, scan.grade, scan.category_scores, scan.checks_total) == baseline
+    assert len(scan.incomplete_checks) == 1
+
+
 async def test_a_check_slower_than_the_check_timeout_is_skipped(
     db_session: AsyncSession, scan: Scan, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -195,6 +244,7 @@ async def test_a_check_slower_than_the_check_timeout_is_skipped(
     await run(db_session, scan, check_timeout_seconds=0.05)
 
     assert (scan.status, scan.checks_total) == (ScanStatus.COMPLETED, 0)
+    assert [item["check_key"] for item in scan.incomplete_checks] == ["sleeps"]
 
 
 async def test_when_the_total_limit_is_reached_finished_checks_are_kept(
@@ -212,6 +262,7 @@ async def test_when_the_total_limit_is_reached_finished_checks_are_kept(
     await run(db_session, scan, scan_total_seconds=1, check_timeout_seconds=10)
 
     assert (scan.status, scan.checks_total, scan.checks_passed) == (ScanStatus.COMPLETED, 1, 1)
+    assert [item["check_key"] for item in scan.incomplete_checks] == ["slow"]
 
 
 async def test_a_private_address_fails_the_scan_without_any_request(

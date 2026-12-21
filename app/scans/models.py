@@ -41,6 +41,9 @@ class Scan(Base):
     checks_total: Mapped[int] = mapped_column(Integer, default=0, server_default=text("0"))
     checks_passed: Mapped[int] = mapped_column(Integer, default=0, server_default=text("0"))
     category_scores: Mapped[dict[str, int] | None] = mapped_column(JSONB)
+    incomplete_checks: Mapped[list[dict[str, str]]] = mapped_column(
+        JSONB, default=list, server_default=text("'[]'")
+    )
     error: Mapped[str | None] = mapped_column(Text)
     started_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))

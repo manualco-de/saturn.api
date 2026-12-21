@@ -478,3 +478,27 @@ def test_month_bounds(
         datetime(*start, tzinfo=UTC),
         datetime(*next_start, tzinfo=UTC),
     )
+
+
+async def test_report_lists_incomplete_checks(
+    client: AsyncClient, db_session: AsyncSession, owner: User
+) -> None:
+    scan = await add_completed_scan(db_session, owner)
+    scan.incomplete_checks = [{"check_key": "weak-tls", "title": "Weak TLS", "category": "tls"}]
+    await db_session.commit()
+
+    report = await get_report(client, owner, scan)
+
+    assert report["incomplete_checks"] == [
+        {"check_key": "weak-tls", "title": "Weak TLS", "category": "tls"}
+    ]
+
+
+async def test_report_has_no_incomplete_checks_when_all_completed(
+    client: AsyncClient, db_session: AsyncSession, owner: User
+) -> None:
+    scan = await add_completed_scan(db_session, owner)
+
+    report = await get_report(client, owner, scan)
+
+    assert report["incomplete_checks"] == []

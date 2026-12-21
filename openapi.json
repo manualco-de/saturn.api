@@ -1444,6 +1444,28 @@
         "type": "object",
         "title": "HTTPValidationError"
       },
+      "IncompleteCheck": {
+        "properties": {
+          "check_key": {
+            "type": "string",
+            "title": "Check Key"
+          },
+          "title": {
+            "type": "string",
+            "title": "Title"
+          },
+          "category": {
+            "$ref": "#/components/schemas/Category"
+          }
+        },
+        "type": "object",
+        "required": [
+          "check_key",
+          "title",
+          "category"
+        ],
+        "title": "IncompleteCheck"
+      },
       "LoginRequest": {
         "properties": {
           "email": {
@@ -1541,6 +1563,13 @@
             "type": "array",
             "title": "Findings"
           },
+          "incomplete_checks": {
+            "items": {
+              "$ref": "#/components/schemas/IncompleteCheck"
+            },
+            "type": "array",
+            "title": "Incomplete Checks"
+          },
           "combined_fix_prompt": {
             "type": "string",
             "title": "Combined Fix Prompt"
@@ -1556,6 +1585,7 @@
           "category_scores",
           "summary",
           "findings",
+          "incomplete_checks",
           "combined_fix_prompt"
         ],
         "title": "Report"

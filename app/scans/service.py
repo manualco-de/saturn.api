@@ -17,6 +17,7 @@ from app.scans.models import Finding, Scan
 from app.scans.schemas import (
     CategoryScore,
     FindingOut,
+    IncompleteCheck,
     Report,
     ScanDetail,
     ScanQuota,
@@ -122,6 +123,7 @@ def _build_report(scan: Scan, hostname: str, findings: list[FindingOut]) -> Repo
         ],
         summary=SummaryOut(**asdict(summary)),
         findings=findings,
+        incomplete_checks=[IncompleteCheck(**item) for item in scan.incomplete_checks],
         combined_fix_prompt=combined_fix_prompt(hostname, findings),
     )
 
