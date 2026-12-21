@@ -4,6 +4,8 @@ from typing import Literal
 
 from pydantic import BaseModel
 
+from app.scans.schemas import ScanSummary
+
 
 class CreateTargetRequest(BaseModel):
     hostname: str
@@ -23,3 +25,4 @@ class TargetResponse(BaseModel):
     verified_at: datetime | None
     created_at: datetime
     verification: VerificationRecord
+    latest_scan: ScanSummary | None

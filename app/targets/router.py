@@ -21,26 +21,28 @@ OwnedTarget = Annotated[Target, Depends(get_owned_target)]
 
 @router.get("")
 async def list_targets(session: Session, user: CurrentUser) -> list[TargetResponse]:
-    return [service.to_response(target) for target in await service.list_targets(session, user.id)]
+    return await service.target_responses(session, await service.list_targets(session, user.id))
 
 
 @router.post("", status_code=201)
 async def create_target(
     body: CreateTargetRequest, session: Session, user: CurrentUser
 ) -> TargetResponse:
-    return service.to_response(await service.create_target(session, user.id, body.hostname))
+    return await service.target_response(
+        session, await service.create_target(session, user.id, body.hostname)
+    )
 
 
 @router.get("/{target_id}")
-async def get_target(target: OwnedTarget) -> TargetResponse:
-    return service.to_response(target)
+async def get_target(target: OwnedTarget, session: Session) -> TargetResponse:
+    return await service.target_response(session, target)
 
 
 @router.post("/{target_id}/verify")
 async def verify_target(
     target: OwnedTarget, session: Session, resolver: Resolver
 ) -> TargetResponse:
-    return service.to_response(await service.verify(session, resolver, target))
+    return await service.target_response(session, await service.verify(session, resolver, target))
 
 
 @router.delete("/{target_id}", status_code=204)

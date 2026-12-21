@@ -1,12 +1,16 @@
 import secrets
 import uuid
+from collections.abc import Sequence
 from datetime import UTC, datetime
 
 from sqlalchemy import select
+from sqlalchemy.dialects.postgresql import distinct_on
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.errors import AppError
+from app.scans.models import Scan
+from app.scans.service import to_summary
 from app.targets.hostnames import InvalidHostnameError, normalise_hostname
 from app.targets.models import Target
 from app.targets.schemas import TargetResponse, VerificationRecord
@@ -21,7 +25,7 @@ def verification_record(target: Target) -> VerificationRecord:
     )
 
 
-def to_response(target: Target) -> TargetResponse:
+def to_response(target: Target, latest_scan: Scan | None) -> TargetResponse:
     return TargetResponse(
         id=target.id,
         hostname=target.hostname,
@@ -29,7 +33,30 @@ def to_response(target: Target) -> TargetResponse:
         verified_at=target.verified_at,
         created_at=target.created_at,
         verification=verification_record(target),
+        latest_scan=to_summary(latest_scan) if latest_scan else None,
     )
+
+
+async def latest_scans(session: AsyncSession, targets: Sequence[Target]) -> dict[uuid.UUID, Scan]:
+    """The newest scan of each target, in one query however many targets there are."""
+    result = await session.scalars(
+        select(Scan)
+        .ext(distinct_on(Scan.target_id))
+        .where(Scan.target_id.in_([target.id for target in targets]))
+        .order_by(Scan.target_id, Scan.created_at.desc())
+    )
+    return {scan.target_id: scan for scan in result}
+
+
+async def target_response(session: AsyncSession, target: Target) -> TargetResponse:
+    return to_response(target, (await latest_scans(session, [target])).get(target.id))
+
+
+async def target_responses(
+    session: AsyncSession, targets: Sequence[Target]
+) -> list[TargetResponse]:
+    scans = await latest_scans(session, targets)
+    return [to_response(target, scans.get(target.id)) for target in targets]
 
 
 async def create_target(session: AsyncSession, user_id: uuid.UUID, raw_hostname: str) -> Target:
